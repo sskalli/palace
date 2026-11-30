@@ -43,7 +43,10 @@ export async function createFolder(userId: string, input: FolderCreateInput) {
 	try {
 		const folder = await prisma.$transaction(async (transaction) => {
 			if (parentId) {
-				const parent = await transaction.folder.findFirst({ where: { id: parentId, userId }, select: { id: true } });
+				const parent = await transaction.folder.findFirst({
+					where: { id: parentId, userId },
+					select: { id: true },
+				});
 				if (!parent) throw badRequest(FOREIGN_PARENT);
 			}
 			await ensureNameFree(transaction, userId, parentId, input.name);

@@ -5,14 +5,7 @@ import { insufficientScope } from "@/lib/api/auth";
 import { toApiError } from "@/lib/api/errors";
 import { hasScope, type Principal } from "@/lib/api/principal";
 import { createFolder, listFolders, updateFolder } from "@/lib/services/folders";
-import {
-	createNote,
-	getNote,
-	getNoteReferences,
-	listNotes,
-	setNoteArchived,
-	updateNote,
-} from "@/lib/services/notes";
+import { createNote, getNote, getNoteReferences, listNotes, setNoteArchived, updateNote } from "@/lib/services/notes";
 import { searchNotes } from "@/lib/services/search";
 import { listTags } from "@/lib/services/tags";
 import {
@@ -112,7 +105,9 @@ export function createMcpServer(principal: Principal): McpServer {
 				view: z
 					.enum(["all", "pinned", "archived"])
 					.optional()
-					.describe('"all" (default) = active notes, "pinned" = pinned active notes, "archived" = archived notes.'),
+					.describe(
+						'"all" (default) = active notes, "pinned" = pinned active notes, "archived" = archived notes.',
+					),
 				folderId: id("folder").optional().describe("Only notes directly in this folder (see list_folders)."),
 				tag: z.string().min(1).max(50).optional().describe("Only notes with this tag name."),
 				limit: limit(PAGE_LIMITS.notes.max, PAGE_LIMITS.notes.default),
@@ -131,7 +126,10 @@ export function createMcpServer(principal: Principal): McpServer {
 				"Read one note in full: title, contentMarkdown, folder, tags, isPinned, archivedAt and timestamps. Set includeReferences to also resolve its outgoing [[wikilinks]] and the notes that link to it (backlinks).",
 			inputSchema: {
 				id: id("note"),
-				includeReferences: z.boolean().optional().describe("Also return wikilinks and backlinks (default false)."),
+				includeReferences: z
+					.boolean()
+					.optional()
+					.describe("Also return wikilinks and backlinks (default false)."),
 			},
 			annotations: { readOnlyHint: true, openWorldHint: false },
 		},
@@ -156,7 +154,9 @@ export function createMcpServer(principal: Principal): McpServer {
 			inputSchema: {
 				title: z.string().max(200).optional().describe("Note title (max 200 characters)."),
 				contentMarkdown: z.string().max(100_000).optional().describe("Markdown body (max 100,000 characters)."),
-				folderId: id("folder").optional().describe("Folder to create the note in (see list_folders). Omit for no folder."),
+				folderId: id("folder")
+					.optional()
+					.describe("Folder to create the note in (see list_folders). Omit for no folder."),
 				tags: tags.optional(),
 			},
 			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -184,10 +184,12 @@ export function createMcpServer(principal: Principal): McpServer {
 			run("write", async () => {
 				const parsedId = recordIdSchema.parse(noteId);
 				await updateNote(userId, parsedId, noteUpdateSchema.parse(fields));
-				const { wikilinks: _wikilinks, backlinks: _backlinks, referencesLoaded: _loaded, ...note } = await getNote(
-					userId,
-					parsedId,
-				);
+				const {
+					wikilinks: _wikilinks,
+					backlinks: _backlinks,
+					referencesLoaded: _loaded,
+					...note
+				} = await getNote(userId, parsedId);
 				return note;
 			}),
 	);
@@ -235,7 +237,9 @@ export function createMcpServer(principal: Principal): McpServer {
 				"Create a folder, optionally inside another folder. Sibling folders must have unique names (conflict error otherwise).",
 			inputSchema: {
 				name: z.string().min(1).max(80).describe("Folder name (1-80 characters)."),
-				parentId: id("parent folder").optional().describe("Parent folder ID. Omit to create a top-level folder."),
+				parentId: id("parent folder")
+					.optional()
+					.describe("Parent folder ID. Omit to create a top-level folder."),
 			},
 			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
 		},
@@ -251,7 +255,10 @@ export function createMcpServer(principal: Principal): McpServer {
 			inputSchema: {
 				id: id("folder"),
 				name: z.string().min(1).max(80).optional().describe("New name."),
-				parentId: id("parent folder").nullable().optional().describe("New parent folder ID, or null for top level."),
+				parentId: id("parent folder")
+					.nullable()
+					.optional()
+					.describe("New parent folder ID, or null for top level."),
 			},
 			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		},

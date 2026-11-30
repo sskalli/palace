@@ -32,7 +32,10 @@ export async function exportMarkdown(
 	}
 
 	const folderId = selector.folderId;
-	const folders = await prisma.folder.findMany({ where: { userId }, select: { id: true, name: true, parentId: true } });
+	const folders = await prisma.folder.findMany({
+		where: { userId },
+		select: { id: true, name: true, parentId: true },
+	});
 	const root = folderId ? folders.find((folder) => folder.id === folderId) : undefined;
 	if (folderId && !root) throw notFound("Folder not found.");
 	const selectedIds = root ? new Set([root.id, ...descendantIds(folders, root.id)]) : null;

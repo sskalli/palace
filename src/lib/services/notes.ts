@@ -216,7 +216,10 @@ export async function updateNote(userId: string, id: string, input: NoteUpdateIn
 		}
 
 		const note = await prisma.$transaction(async (transaction) => {
-			const existing = await transaction.note.findFirst({ where: { id, userId }, select: { contentMarkdown: true } });
+			const existing = await transaction.note.findFirst({
+				where: { id, userId },
+				select: { contentMarkdown: true },
+			});
 			if (!existing) return null;
 			if (input.tags !== undefined) {
 				const currentTags = await transaction.noteTag.findMany({
