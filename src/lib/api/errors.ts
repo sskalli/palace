@@ -11,7 +11,9 @@ export type ApiErrorCode =
 	| "conflict"
 	| "payload_too_large"
 	| "unsupported_media_type"
+	| "quota_exceeded"
 	| "rate_limited"
+	| "service_unavailable"
 	| "internal_error";
 
 export interface ApiErrorDetail {

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { enforceAccountQuota } from "@/lib/abuse-controls";
 import { badRequest, conflict, notFound } from "@/lib/api/errors";
 import { ensureNameFree, FOLDER_NAME_CONFLICT, folderWithDescendantIds } from "@/lib/folders";
 import type { folderCreateSchema, folderUpdateSchema } from "@/lib/validation";
@@ -40,6 +41,7 @@ export async function createFolder(userId: string, input: FolderCreateInput) {
 		const existing = await findOwnedFolder(userId, input.id);
 		if (existing) return { folder: existing, created: false };
 	}
+	await enforceAccountQuota(prisma, userId, "folder");
 	try {
 		const folder = await prisma.$transaction(async (transaction) => {
 			if (parentId) {

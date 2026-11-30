@@ -1169,6 +1169,19 @@ textarea:focus-visible {
 	color: var(--danger);
 	font-size: 13px;
 }
+.auth-honeypot {
+	position: absolute;
+	left: -10000px;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}
+.auth-challenge {
+	display: flex;
+	justify-content: center;
+	min-height: 65px;
+	margin: 14px 0;
+}
 .auth-note {
 	margin: 28px 0 0;
 	color: var(--text-muted);

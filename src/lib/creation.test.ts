@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
 	noteCreate: vi.fn(),
 	folderFind: vi.fn(),
 	folderCreate: vi.fn(),
+	noteCount: vi.fn(),
+	folderCount: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/http", async (original) => ({
@@ -13,13 +15,14 @@ vi.mock("@/lib/http", async (original) => ({
 }));
 vi.mock("@/lib/prisma", () => {
 	const db = {
-		note: { findFirst: mocks.noteFind, create: mocks.noteCreate },
-		folder: { findFirst: mocks.folderFind, create: mocks.folderCreate },
+		note: { findFirst: mocks.noteFind, create: mocks.noteCreate, count: mocks.noteCount },
+		folder: { findFirst: mocks.folderFind, create: mocks.folderCreate, count: mocks.folderCount },
 	};
 	return { prisma: { ...db, $transaction: (work: (tx: typeof db) => unknown) => work(db) } };
 });
 import { POST as createNote } from "@/app/api/v1/notes/route";
 import { POST as createFolder } from "@/app/api/v1/folders/route";
+import { ACCOUNT_LIMITS } from "@/lib/abuse-controls";
 const id = "a30a4c63-b2a1-4ea2-9a80-254f32adfa96";
 const note = { id, title: "", contentMarkdown: "", folder: null, noteTags: [] };
 const folder = { id, name: "Projects", parentId: null };
@@ -29,7 +32,11 @@ const request = (body: unknown) =>
 		headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" },
 		body: JSON.stringify(body),
 	});
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+	vi.resetAllMocks();
+	mocks.noteCount.mockResolvedValue(0);
+	mocks.folderCount.mockResolvedValue(0);
+});
 it("returns an owned note on a repeated creation ID without another write", async () => {
 	mocks.noteFind.mockResolvedValue(note);
 	const response = await createNote(request({ id }));
@@ -79,4 +86,21 @@ it("rejects invalid client IDs and injected ownership fields with validation det
 	expect((await createFolder(request({ name: "Projects", userId: "other" }))).status).toBe(400);
 	expect(mocks.noteCreate).not.toHaveBeenCalled();
 	expect(mocks.folderCreate).not.toHaveBeenCalled();
+});
+
+it("refuses creation at the account quota without writing", async () => {
+	mocks.noteCount.mockResolvedValue(ACCOUNT_LIMITS.note);
+	mocks.folderCount.mockResolvedValue(ACCOUNT_LIMITS.folder);
+	const noteResponse = await createNote(request({ title: "One more" }));
+	expect(noteResponse.status).toBe(409);
+	expect((await noteResponse.json()).error.code).toBe("quota_exceeded");
+	expect((await createFolder(request({ name: "One more" }))).status).toBe(409);
+	expect(mocks.noteCreate).not.toHaveBeenCalled();
+	expect(mocks.folderCreate).not.toHaveBeenCalled();
+});
+
+it("bounds derived-link work before creating a note", async () => {
+	const contentMarkdown = Array.from({ length: 501 }, (_, index) => `[[Note ${index}]]`).join(" ");
+	expect((await createNote(request({ contentMarkdown }))).status).toBe(400);
+	expect(mocks.noteCreate).not.toHaveBeenCalled();
 });

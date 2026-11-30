@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { enforceAccountQuota } from "@/lib/abuse-controls";
 import { badRequest, notFound } from "@/lib/api/errors";
 import {
 	makePreview,
@@ -139,6 +140,7 @@ export async function createNote(userId: string, input: NoteCreateInput) {
 		const existing = await findOwnedNote(userId, input.id);
 		if (existing) return { note: existing, created: false };
 	}
+	await enforceAccountQuota(prisma, userId, "note");
 	const createData: Prisma.NoteCreateInput = {
 		...(input.id ? { id: input.id } : {}),
 		user: { connect: { id: userId } },

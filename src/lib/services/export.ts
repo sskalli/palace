@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import { prisma } from "@/lib/prisma";
+import { enforceExportRateLimit } from "@/lib/abuse-controls";
 import { notFound } from "@/lib/api/errors";
 import { descendantIds } from "@/lib/folder-tree";
 import { buildExportFolderPaths, buildMarkdownExportEntries, sanitizeExportSegment } from "@/lib/markdown-export";
@@ -31,6 +32,8 @@ export async function exportMarkdown(
 		return { filename: entry.path, contentType: "text/markdown; charset=utf-8", body: entry.content };
 	}
 
+	// ZIP archives load and compress many note bodies: they get their own, tighter budget.
+	await enforceExportRateLimit(userId);
 	const folderId = selector.folderId;
 	const folders = await prisma.folder.findMany({
 		where: { userId },

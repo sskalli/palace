@@ -115,3 +115,15 @@ model ApiToken {
 
   @@index([userId, createdAt])
 }
+
+// Fixed-window counters for rate limiting, shared across serverless instances.
+// Written only through atomic SQL in src/lib/rate-limit.ts; keys never contain raw IPs or emails.
+model RateLimitBucket {
+  key         String
+  windowStart DateTime @db.Timestamptz(3)
+  count       Int      @default(0)
+  expiresAt   DateTime @db.Timestamptz(3)
+
+  @@id([key, windowStart])
+  @@index([expiresAt])
+}

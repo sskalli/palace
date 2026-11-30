@@ -1,3 +1,4 @@
+import { enforceApiRateLimit } from "@/lib/abuse-controls";
 import { getAuthenticatedUserId } from "@/lib/http";
 import { ApiError, forbidden } from "@/lib/api/errors";
 import { hasScope, type BearerAuthenticator, type Principal } from "@/lib/api/principal";
@@ -94,11 +95,9 @@ export async function authorize(request: Request, rule: AccessRule): Promise<Pri
 	}
 	if (!hasScope(principal, rule.scope)) throw insufficientScope(rule.scope);
 
-	// RATE LIMIT HOOK: wire the Postgres-backed limiter in here at merge time. Every REST route and the
-	// MCP endpoint pass through this line after authentication, so limits can be keyed by
-	// principal.userId / principal.credentialId. It should throw `new ApiError(429, "rate_limited", ...,
-	// undefined, { "Retry-After": "<seconds>" })` when the budget is exhausted, e.g.:
-	// await enforceRateLimit({ principal, request });
+	// Every REST route and the MCP endpoint pass through here: per-account, per-token and per-IP budgets
+	// (Postgres-backed, see src/lib/rate-limit.ts). Throws 429 with Retry-After, or 503 if unavailable.
+	await enforceApiRateLimit(principal, request);
 
 	return principal;
 }

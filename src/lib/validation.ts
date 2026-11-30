@@ -1,4 +1,16 @@
 import { z } from "zod";
+import { parseWikilinkTargets } from "@/lib/wikilinks";
+
+/** Caps derived NoteLink rows and link-resolution work per save. */
+export const MAX_WIKILINKS_PER_NOTE = 500;
+
+const markdownSchema = z
+	.string()
+	.max(100_000)
+	.refine(
+		(value) => parseWikilinkTargets(value).length <= MAX_WIKILINKS_PER_NOTE,
+		`A note can contain at most ${MAX_WIKILINKS_PER_NOTE} unique wikilinks.`,
+	);
 
 const passwordSchema = z
 	.string()
@@ -10,7 +22,7 @@ export const noteCreateSchema = z
 	.object({
 		id: z.string().uuid().optional(),
 		title: z.string().max(200).optional().default(""),
-		contentMarkdown: z.string().max(100_000).optional().default(""),
+		contentMarkdown: markdownSchema.optional().default(""),
 		folderId: z.string().trim().min(1).max(100).nullable().optional(),
 		tags: z.array(z.string().trim().min(1).max(50)).max(30).optional().default([]),
 	})
@@ -19,7 +31,7 @@ export const noteCreateSchema = z
 export const noteUpdateSchema = z
 	.object({
 		title: z.string().max(200).optional(),
-		contentMarkdown: z.string().max(100_000).optional(),
+		contentMarkdown: markdownSchema.optional(),
 		folderId: z.string().trim().min(1).max(100).nullable().optional(),
 		tags: z.array(z.string().trim().min(1).max(50)).max(30).optional(),
 		isPinned: z.boolean().optional(),
@@ -54,6 +66,11 @@ export const registrationSchema = z
 			.transform((value) => value.toLowerCase()),
 		name: z.string().trim().max(80).optional().default(""),
 		password: passwordSchema,
+		/** Honeypot: hidden from people, so any value means an automated submission. */
+		website: z.string().max(200).optional().default(""),
+		/** HMAC-signed render timestamp (see form-token.ts). */
+		formToken: z.string().max(128).optional().default(""),
+		turnstileToken: z.string().max(2048).optional(),
 	})
 	.strict();
 
