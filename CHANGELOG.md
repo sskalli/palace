@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Public REST API at `/api/v1` with personal access tokens (read/write scopes, optional expiry, revocable from **API access** in the sidebar). See [docs/api.md](docs/api.md).
+- Remote MCP server at `/api/v1/mcp` so AI agents such as Claude Code can search, read, create, edit and archive notes and folders.
+
+### Changed
+
+- The web app now uses the `/api/v1` endpoints. The unversioned `/api/*` resource routes were removed (`/api/auth` is unchanged).
+
 ## [0.6.0](https://github.com/sskalli/palace/pull/46) - 2026-11-03
 
 ### Added
