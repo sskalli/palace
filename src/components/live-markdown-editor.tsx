@@ -30,7 +30,9 @@ import { api, requestOpenNote } from "@/lib/api-client";
 /** Exact (trimmed) title match, mirroring how the server resolves wikilinks. */
 async function findNoteIdByTitle(title: string): Promise<string | null> {
 	try {
-		const results = await api<Array<{ id: string; title: string }>>(`/api/search?q=${encodeURIComponent(title)}`);
+		const { results } = await api<{ results: Array<{ id: string; title: string }> }>(
+			`/api/v1/search?q=${encodeURIComponent(title)}&limit=50`,
+		);
 		return results.find((note) => note.title.trim() === title)?.id ?? null;
 	} catch {
 		return null;
