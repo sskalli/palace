@@ -304,6 +304,12 @@ export function Sidebar({
 				</div>
 
 				<div className="sidebar-bottom">
+					<Link className="nav-action" href="/settings/api">
+						<span className="nav-icon" aria-hidden="true">
+							{"</>"}
+						</span>
+						<span className="nav-label">API access</span>
+					</Link>
 					<button className="nav-action" disabled={downloading} onClick={() => void download()}>
 						<span className="nav-icon">
 							<DownloadIcon />
