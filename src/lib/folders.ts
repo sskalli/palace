@@ -1,14 +1,7 @@
-import { Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
+import { conflict } from "@/lib/api/errors";
 
-/** A folder rule violation that should be reported to the user with this HTTP status. */
-export class FolderError extends Error {
-	constructor(
-		message: string,
-		readonly status: number,
-	) {
-		super(message);
-	}
-}
+export const FOLDER_NAME_CONFLICT = "A folder with this name already exists here.";
 
 /** Throws unless a sibling folder with this name does not already exist under `parentId`. */
 export async function ensureNameFree(
@@ -22,14 +15,7 @@ export async function ensureNameFree(
 		where: { userId, parentId, name, ...(excludeId ? { id: { not: excludeId } } : {}) },
 		select: { id: true },
 	});
-	if (clash) throw new FolderError("A folder with this name already exists here.", 409);
-}
-
-export function folderErrorResponse(error: unknown): Response | null {
-	if (error instanceof FolderError) return Response.json({ error: error.message }, { status: error.status });
-	if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
-		return Response.json({ error: "A folder with this name already exists here." }, { status: 409 });
-	return null;
+	if (clash) throw conflict(FOLDER_NAME_CONFLICT);
 }
 
 /** The user's folder `id` and every folder below it (empty when the folder is not theirs), via one recursive query. */

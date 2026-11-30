@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "@/lib/api-client";
 import type { NoteStore } from "@/lib/note-store";
 
 /** Save drafts before requesting an export so downloaded files include the latest edits. */
@@ -18,10 +19,10 @@ export async function downloadMarkdownExport(
 	if (ids.some((id) => store.get(id)?.saveState === "failed")) {
 		throw new Error("Save your changes before downloading notes.");
 	}
-	const response = await fetch(`/api/export/markdown${selector}`);
+	const response = await fetch(`/api/v1/export/markdown${selector}`);
 	if (!response.ok) {
 		const payload = await response.json().catch(() => null);
-		throw new Error(payload?.error || "The download could not be generated.");
+		throw new Error(apiErrorMessage(payload) ?? "The download could not be generated.");
 	}
 	const disposition = response.headers.get("Content-Disposition") ?? "";
 	const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];

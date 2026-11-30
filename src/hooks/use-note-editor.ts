@@ -44,7 +44,7 @@ export function useNoteEditor(noteId: string) {
 	const remove = useCallback(async () => {
 		await store.flush(noteId);
 		if (store.get(noteId)?.saveState === "failed") throw new Error("Save your changes before deleting this note.");
-		await api(`/api/notes/${noteId}/permanent`, { method: "DELETE" });
+		await api(`/api/v1/notes/${noteId}/permanent`, { method: "DELETE" });
 		store.remove(noteId);
 		notifyNavigationChanged();
 		router.push("/?view=archived");

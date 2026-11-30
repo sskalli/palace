@@ -26,9 +26,10 @@ export function SearchPage({ initialQuery = "" }: { initialQuery?: string }) {
 		const timer = window.setTimeout(async () => {
 			setResult({ query: normalized, results: [], loading: true, error: "" });
 			try {
-				const results = await api<SearchResult[]>(`/api/search?q=${encodeURIComponent(normalized)}`, {
-					fallback: "Search could not be completed.",
-				});
+				const { results } = await api<{ results: SearchResult[] }>(
+					`/api/v1/search?q=${encodeURIComponent(normalized)}`,
+					{ fallback: "Search could not be completed." },
+				);
 				if (live) setResult({ query: normalized, results, loading: false, error: "" });
 			} catch (cause) {
 				if (live)

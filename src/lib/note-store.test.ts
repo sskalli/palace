@@ -35,7 +35,7 @@ describe("workspace note cache and save queue", () => {
 		result.resolve(note());
 		await Promise.all([first, second]);
 		await store.load("a");
-		expect(request.mock.calls.filter(([url]) => url === "/api/notes/a")).toHaveLength(1);
+		expect(request.mock.calls.filter(([url]) => url === "/api/v1/notes/a")).toHaveLength(1);
 		store.dispose();
 	});
 	it("sends only changed fields and saves newer edits after the in-flight revision", async () => {
@@ -90,7 +90,7 @@ describe("workspace note cache and save queue", () => {
 		store.update("a", { title: "A edit" });
 		store.seed(note("b"));
 		await vi.advanceTimersByTimeAsync(800);
-		expect(request).toHaveBeenCalledWith("/api/notes/a", expect.objectContaining({ body: { title: "A edit" } }));
+		expect(request).toHaveBeenCalledWith("/api/v1/notes/a", expect.objectContaining({ body: { title: "A edit" } }));
 		expect(store.get("b")?.draft.title).toBe("Title");
 		store.dispose();
 	});
@@ -110,7 +110,7 @@ it("opens a provisional note synchronously and queues edits until creation finis
 	creation.resolve({ ...note(id), title: "", contentMarkdown: "" });
 	await store.flush(id);
 	expect(request.mock.calls[1]).toEqual([
-		`/api/notes/${id}`,
+		`/api/v1/notes/${id}`,
 		{ method: "PATCH", body: { title: "Typed during creation" } },
 	]);
 	expect(store.get(id)?.saveState).toBe("saved");
@@ -177,15 +177,15 @@ it("discards invalidated list responses from the cache and deduplicates active r
 		.mockImplementationOnce(() => response.promise)
 		.mockResolvedValue({ notes: ["new"] });
 	const store = new NoteStore("user", request as never);
-	const a = store.loadList("/api/notes");
-	const b = store.loadList("/api/notes");
+	const a = store.loadList("/api/v1/notes");
+	const b = store.loadList("/api/v1/notes");
 	expect(request).toHaveBeenCalledTimes(1);
 	store.invalidateLists();
 	response.resolve({ notes: ["stale"] });
 	await Promise.all([a, b]);
-	expect(store.getList("/api/notes")).toBeUndefined();
-	await store.loadList("/api/notes");
-	expect(store.getList("/api/notes")).toEqual({ notes: ["new"] });
+	expect(store.getList("/api/v1/notes")).toBeUndefined();
+	await store.loadList("/api/v1/notes");
+	expect(store.getList("/api/v1/notes")).toEqual({ notes: ["new"] });
 	store.dispose();
 });
 
@@ -210,18 +210,18 @@ it("patches cached list previews, ordering, and filter membership without anothe
 		url.includes("?") ? { notes: [], nextCursor: null } : { updatedAt: "2026-10-27T12:00:00.000Z" },
 	);
 	const store = new NoteStore("user", request as never);
-	await store.loadList("/api/notes?view=all");
-	await store.loadList("/api/notes?view=pinned");
+	await store.loadList("/api/v1/notes?view=all");
+	await store.loadList("/api/v1/notes?view=pinned");
 	store.seed(note());
 	store.update("a", { contentMarkdown: "New preview" });
 	await store.flush("a");
-	expect(store.getList<{ notes: Array<{ preview: string }> }>("/api/notes?view=all")?.notes[0].preview).toBe(
+	expect(store.getList<{ notes: Array<{ preview: string }> }>("/api/v1/notes?view=all")?.notes[0].preview).toBe(
 		"New preview",
 	);
-	expect(store.getList<{ notes: unknown[] }>("/api/notes?view=pinned")?.notes).toEqual([]);
+	expect(store.getList<{ notes: unknown[] }>("/api/v1/notes?view=pinned")?.notes).toEqual([]);
 	store.update("a", { isPinned: true });
 	await store.flush("a");
-	expect(store.getList<{ notes: Array<{ id: string }> }>("/api/notes?view=pinned")?.notes[0].id).toBe("a");
+	expect(store.getList<{ notes: Array<{ id: string }> }>("/api/v1/notes?view=pinned")?.notes[0].id).toBe("a");
 	expect(request.mock.calls.filter(([url]) => url.includes("?"))).toHaveLength(2);
 	store.dispose();
 });

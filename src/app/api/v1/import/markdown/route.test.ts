@@ -1,15 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IMPORT_LIMITS, MarkdownImportError } from "@/lib/markdown-import";
 const mocks = vi.hoisted(() => ({ userId: vi.fn(), import: vi.fn() }));
-vi.mock("@/lib/http", () => ({
-	getAuthenticatedUserId: mocks.userId,
-	jsonError: (error: string, status: number) => Response.json({ error }, { status }),
-}));
+vi.mock("@/lib/http", () => ({ getAuthenticatedUserId: mocks.userId }));
 vi.mock("@/lib/import-markdown-server", () => ({ importMarkdown: mocks.import }));
 import { POST } from "./route";
 const body = { folderId: "destination", files: [{ path: ["Work", "Note.md"], content: "# hello" }] };
 const request = (data: unknown = body, headers = {}) =>
-	new Request("https://palace.test/api/import/markdown", {
+	new Request("https://palace.test/api/v1/import/markdown", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", Origin: "https://palace.test", ...headers },
 		body: JSON.stringify(data),
@@ -41,9 +38,9 @@ describe("Markdown import endpoint", () => {
 		expect((await POST(request(body, { "Content-Length": String(IMPORT_LIMITS.requestBytes + 1) }))).status).toBe(
 			413,
 		);
-		const large = new Request("https://palace.test/api/import/markdown", {
+		const large = new Request("https://palace.test/api/v1/import/markdown", {
 			method: "POST",
-			headers: { "Content-Type": "application/json" },
+			headers: { "Content-Type": "application/json", Origin: "https://palace.test" },
 			body: "x".repeat(IMPORT_LIMITS.requestBytes + 1),
 		});
 		expect((await POST(large)).status).toBe(413);

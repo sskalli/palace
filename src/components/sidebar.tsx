@@ -117,7 +117,7 @@ export function Sidebar({
 
 	async function moveFolder(folder: FolderSummary, parentId: string | null) {
 		try {
-			const saved = await api<FolderSummary>(`/api/folders/${folder.id}`, {
+			const saved = await api<FolderSummary>(`/api/v1/folders/${folder.id}`, {
 				method: "PATCH",
 				body: { parentId },
 			});
@@ -129,7 +129,7 @@ export function Sidebar({
 
 	async function moveNote(noteId: string, folderId: string | null) {
 		try {
-			await api(`/api/notes/${noteId}`, { method: "PATCH", body: { folderId } });
+			await api(`/api/v1/notes/${noteId}`, { method: "PATCH", body: { folderId } });
 			onTreeNotePatched(noteId, { folderId });
 			store.patch(noteId, { folderId });
 			window.dispatchEvent(
@@ -148,7 +148,7 @@ export function Sidebar({
 
 	async function updateNote(note: TreeNote, body: { isPinned?: boolean; archived?: boolean }, fallback: string) {
 		try {
-			await api(`/api/notes/${note.id}`, { method: "PATCH", body });
+			await api(`/api/v1/notes/${note.id}`, { method: "PATCH", body });
 			store.patch(note.id, {
 				...(body.isPinned !== undefined ? { isPinned: body.isPinned } : {}),
 				...(body.archived !== undefined ? { archivedAt: body.archived ? new Date().toISOString() : null } : {}),
@@ -169,8 +169,8 @@ export function Sidebar({
 			await store.flush(noteToDelete.id);
 			if (store.get(noteToDelete.id)?.saveState === "failed")
 				throw new Error("Save your changes before deleting this note.");
-			await api(`/api/notes/${noteToDelete.id}`, { method: "PATCH", body: { archived: true } });
-			await api(`/api/notes/${noteToDelete.id}/permanent`, { method: "DELETE" });
+			await api(`/api/v1/notes/${noteToDelete.id}`, { method: "PATCH", body: { archived: true } });
+			await api(`/api/v1/notes/${noteToDelete.id}/permanent`, { method: "DELETE" });
 		} catch (cause) {
 			setDeleteError(errorText(cause, "The note could not be deleted."));
 			return;

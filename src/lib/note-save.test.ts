@@ -25,7 +25,7 @@ vi.mock("@/lib/notes", async (original) => ({
 	refreshNoteLinks: mocks.refreshLinks,
 	resolveLiveWikilinks: mocks.resolveLinks,
 }));
-import { PATCH } from "@/app/api/notes/[id]/route";
+import { PATCH } from "@/app/api/v1/notes/[id]/route";
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.tags.mockResolvedValue([{ tag: { id: "tag-id", name: "tag", normalizedName: "tag" } }]);
@@ -34,9 +34,14 @@ beforeEach(() => {
 	mocks.resolveLinks.mockResolvedValue({ wikilinks: [] });
 });
 async function save(body: unknown) {
-	return PATCH(new Request("http://localhost/api/notes/note", { method: "PATCH", body: JSON.stringify(body) }), {
-		params: Promise.resolve({ id: "note" }),
-	});
+	return PATCH(
+		new Request("http://localhost/api/v1/notes/note", {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" },
+			body: JSON.stringify(body),
+		}),
+		{ params: Promise.resolve({ id: "note" }) },
+	);
 }
 it("saves metadata without pre-reading content or loading relationships", async () => {
 	const response = await save({ title: "New" });

@@ -18,12 +18,17 @@ vi.mock("@/lib/prisma", () => {
 	};
 	return { prisma: { ...db, $transaction: (work: (tx: typeof db) => unknown) => work(db) } };
 });
-import { POST as createNote } from "@/app/api/notes/route";
-import { POST as createFolder } from "@/app/api/folders/route";
+import { POST as createNote } from "@/app/api/v1/notes/route";
+import { POST as createFolder } from "@/app/api/v1/folders/route";
 const id = "a30a4c63-b2a1-4ea2-9a80-254f32adfa96";
 const note = { id, title: "", contentMarkdown: "", folder: null, noteTags: [] };
 const folder = { id, name: "Projects", parentId: null };
-const request = (body: unknown) => new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
+const request = (body: unknown) =>
+	new Request("http://localhost/api/v1", {
+		method: "POST",
+		headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" },
+		body: JSON.stringify(body),
+	});
 beforeEach(() => vi.resetAllMocks());
 it("returns an owned note on a repeated creation ID without another write", async () => {
 	mocks.noteFind.mockResolvedValue(note);
@@ -63,9 +68,14 @@ it("reports a concurrent sibling folder-name conflict", async () => {
 	);
 	const response = await createFolder(request({ name: "Projects" }));
 	expect(response.status).toBe(409);
+	expect((await response.json()).error.code).toBe("conflict");
 });
-it("rejects invalid client IDs and injected ownership fields", async () => {
-	expect((await createNote(request({ id: "bad" }))).status).toBe(400);
+it("rejects invalid client IDs and injected ownership fields with validation details", async () => {
+	const invalid = await createNote(request({ id: "bad" }));
+	expect(invalid.status).toBe(400);
+	expect(await invalid.json()).toMatchObject({
+		error: { code: "invalid_request", details: [expect.objectContaining({ path: "id" })] },
+	});
 	expect((await createFolder(request({ name: "Projects", userId: "other" }))).status).toBe(400);
 	expect(mocks.noteCreate).not.toHaveBeenCalled();
 	expect(mocks.folderCreate).not.toHaveBeenCalled();

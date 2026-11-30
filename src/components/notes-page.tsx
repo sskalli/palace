@@ -62,7 +62,7 @@ export function NotesPage(filter: NotesFilter) {
 	async function deleteNote() {
 		if (!noteToDelete) return;
 		try {
-			await api(`/api/notes/${noteToDelete.id}/permanent`, { method: "DELETE" });
+			await api(`/api/v1/notes/${noteToDelete.id}/permanent`, { method: "DELETE" });
 			removeNote(noteToDelete.id);
 			setNoteToDelete(null);
 			setDeleteError("");

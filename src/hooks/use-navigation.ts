@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, errorText } from "@/lib/api-client";
+import { apiAll, errorText } from "@/lib/api-client";
 import type { FolderSummary, NoteDetail, TagSummary, TreeNote } from "@/lib/client-types";
 import type { NoteDraft } from "@/lib/note-store";
 
@@ -25,7 +25,7 @@ export function useNavigation(onError: (message: string) => void) {
 		const ticket = ++latest.current.folders;
 		for (const [id, folder] of folderChanges.current) if (!folder?.pending) folderChanges.current.delete(id);
 		try {
-			const rows = await api<FolderSummary[]>("/api/folders");
+			const rows = await apiAll<FolderSummary, "folders">("/api/v1/folders?limit=1000", "folders");
 			if (ticket === latest.current.folders)
 				setFolders(mergeNavigation(rows, folderChanges.current).sort((a, b) => a.name.localeCompare(b.name)));
 		} catch (cause) {
@@ -35,7 +35,7 @@ export function useNavigation(onError: (message: string) => void) {
 	const reloadTags = useCallback(async () => {
 		const ticket = ++latest.current.tags;
 		try {
-			const rows = await api<TagSummary[]>("/api/tags");
+			const rows = await apiAll<TagSummary, "tags">("/api/v1/tags?limit=1000", "tags");
 			if (ticket === latest.current.tags) setTags(rows);
 		} catch (cause) {
 			if (ticket === latest.current.tags) onError(errorText(cause, "Tags could not be loaded."));
@@ -45,7 +45,8 @@ export function useNavigation(onError: (message: string) => void) {
 		const ticket = ++latest.current.notes;
 		for (const [id, note] of noteChanges.current) if (!note?.pending) noteChanges.current.delete(id);
 		try {
-			const rows = await api<TreeNote[]>("/api/notes/tree");
+			// The sidebar tree deliberately shows at most the first 2,000 notes by title.
+			const rows = await apiAll<TreeNote, "notes">("/api/v1/notes/tree?limit=2000", "notes", 1);
 			if (ticket === latest.current.notes) setTreeNotes(mergeNavigation(rows, noteChanges.current));
 		} catch (cause) {
 			if (ticket === latest.current.notes) onError(errorText(cause, "Notes could not be loaded."));

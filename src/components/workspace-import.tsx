@@ -74,7 +74,7 @@ export function WorkspaceImport({
 					const body = { folderId: destination, files };
 					if (new TextEncoder().encode(JSON.stringify(body)).byteLength > IMPORT_LIMITS.requestBytes)
 						throw new Error("The import is too large. Drop fewer Markdown files at a time.");
-					const result = await api<ImportSummary>("/api/import/markdown", { method: "POST", body });
+					const result = await api<ImportSummary>("/api/v1/import/markdown", { method: "POST", body });
 					window.dispatchEvent(new CustomEvent("palace:notes-changed"));
 					let refreshFailed = false;
 					try {
