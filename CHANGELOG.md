@@ -6,6 +6,12 @@
 
 - Public REST API at `/api/v1` with personal access tokens (read/write scopes, optional expiry, revocable from **API access** in the sidebar). See [docs/api.md](docs/api.md).
 - Remote MCP server at `/api/v1/mcp` so AI agents such as Claude Code can search, read, create, edit and archive notes and folders.
+- Bot and credential-stuffing protection for sign-up and sign-in: Postgres-backed rate limits, progressive account lockout, a honeypot, a minimum form-fill time, a password policy, and optional Cloudflare Turnstile.
+- API rate limits (per account, token and IP) and per-account note and folder quotas.
+
+### Security
+
+- Sign-in and registration responses no longer reveal whether an email is registered.
 
 ### Changed
 

@@ -62,7 +62,9 @@ Every error has the same JSON body and `Cache-Control: no-store`:
 | 409    | `conflict`               | Duplicate sibling folder name, or the token limit was reached              |
 | 413    | `payload_too_large`      | Body over 1 MB (2 MB for import)                                           |
 | 415    | `unsupported_media_type` | Bodies must be `Content-Type: application/json`                            |
-| 429    | `rate_limited`           | Reserved for rate limiting (`Retry-After` header)                          |
+| 409    | `quota_exceeded`         | The account reached its note (5,000) or folder (1,000) limit               |
+| 429    | `rate_limited`           | Request budget exhausted; retry after `Retry-After` seconds                |
+| 503    | `service_unavailable`    | The rate limiter is temporarily unavailable; retry after `Retry-After`     |
 | 500    | `internal_error`         | Unexpected failure. Details are logged on the server, never returned       |
 
 ## Conventions
@@ -166,9 +168,10 @@ Use a read-only token if the agent only needs to look things up.
 
 ## Rate limiting
 
-Not enforced yet. A Postgres-backed limiter will plug into the single authorization gate (`authorize()` in
-`src/lib/api/auth.ts`, marked `RATE LIMIT HOOK`), which every REST route and the MCP endpoint pass through. Clients
-should already handle `429` with `Retry-After`.
+Every REST route and the MCP endpoint share fixed one-minute budgets, enforced in `authorize()`
+(`src/lib/api/auth.ts`): 300 requests per account (sessions and tokens together), 120 per token, and 600 per client
+IP. Full-workspace or folder ZIP exports have an extra budget of 10 per 10 minutes. Exhausted budgets return `429`
+with `Retry-After`. Budgets live in `RATE_LIMITS` in `src/lib/rate-limit.ts`.
 
 ## Development
 

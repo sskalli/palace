@@ -69,6 +69,23 @@ npx prisma studio
 
 Run `npm run db:deploy` again after deploying each future schema migration, targeting the appropriate database. The Vercel build intentionally does not migrate the database automatically.
 
+## Security / bot protection
+
+Registration is public, so sign-up and sign-in are hardened against bots and credential stuffing:
+
+- **Rate limits** are counted in Postgres (`RateLimitBucket`, created by the migrations), so they hold across Vercel's serverless instances without Redis. Budgets live in `src/lib/rate-limit.ts`; the `RateLimiter` interface allows swapping in Upstash Redis later. Expired rows are cleaned up opportunistically.
+- **Sign-in:** limits per IP and per email, a progressive lockout after repeated failures (15 minutes, 1 hour, then 24 hours), generic error messages, and constant-time handling of unknown emails.
+- **Registration:** limits per IP, a honeypot field, a minimum form-fill time (HMAC-signed with `AUTH_SECRET`), a password policy, and identical responses whether or not an email is already registered.
+- **API:** per-account, per-token and per-IP request budgets, plus note/folder quotas per account. See [docs/api.md](docs/api.md#rate-limiting).
+
+Client IPs come from `x-forwarded-for` (first hop) or `x-real-ip`, which are trusted only on Vercel (where the edge overwrites them). If you self-host behind a proxy that overwrites these headers, set `TRUST_PROXY_HEADERS=true`. Otherwise, all clients share one IP bucket.
+
+### Cloudflare Turnstile (optional)
+
+1. In the Cloudflare dashboard, open **Turnstile**, add a widget for your domain (Managed mode), and copy the site key and the secret key.
+2. Set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in Vercel (or `.env` locally), then redeploy. The site key is embedded at build time.
+3. With both keys set, registration always requires the challenge. Sign-in requires it only after repeated failures for that IP or email. Without the keys, Turnstile is skipped.
+
 ## Documentation
 
 - [Changelog](CHANGELOG.md)
