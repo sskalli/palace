@@ -33,7 +33,7 @@ export async function authenticate(request: Request, { allowSession = true } = {
 	const header = request.headers.get("authorization");
 	if (header !== null) {
 		const token = BEARER_PATTERN.exec(header)?.[1];
-		if (!token) throw unauthorized("Send credentials as \"Authorization: Bearer <token>\".", "invalid_request");
+		if (!token) throw unauthorized('Send credentials as "Authorization: Bearer <token>".', "invalid_request");
 		const authenticator = bearerAuthenticators.find((candidate) => candidate.recognizes(token));
 		const principal = authenticator ? await authenticator.authenticate(token) : null;
 		if (!principal) throw unauthorized("The access token is invalid, expired or revoked.", "invalid_token");

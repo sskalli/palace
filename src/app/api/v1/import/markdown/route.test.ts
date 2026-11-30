@@ -3,6 +3,7 @@ import { IMPORT_LIMITS, MarkdownImportError } from "@/lib/markdown-import";
 const mocks = vi.hoisted(() => ({ userId: vi.fn(), import: vi.fn() }));
 vi.mock("@/lib/http", () => ({ getAuthenticatedUserId: mocks.userId }));
 vi.mock("@/lib/import-markdown-server", () => ({ importMarkdown: mocks.import }));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 import { POST } from "./route";
 const body = { folderId: "destination", files: [{ path: ["Work", "Note.md"], content: "# hello" }] };
 const request = (data: unknown = body, headers = {}) =>

@@ -83,9 +83,9 @@ export function ApiTokenSettings() {
 		<div className="content-wrap">
 			<h1 className="page-title">API access</h1>
 			<p className="page-subtitle">
-				Personal access tokens let scripts and AI agents (via the MCP server at <code>/api/v1/mcp</code>) use your
-				notes. Tokens can read, and optionally create and edit, notes and folders. They can never permanently
-				delete anything.
+				Personal access tokens let scripts and AI agents (via the MCP server at <code>/api/v1/mcp</code>) use
+				your notes. Tokens can read, and optionally create and edit, notes and folders. They can never
+				permanently delete anything.
 			</p>
 			{error && (
 				<p className="message-error" role="alert">
@@ -116,7 +116,9 @@ export function ApiTokenSettings() {
 					<span>Expires</span>
 					<select
 						value={expiry ?? "never"}
-						onChange={(event) => setExpiry(event.target.value === "never" ? null : Number(event.target.value))}
+						onChange={(event) =>
+							setExpiry(event.target.value === "never" ? null : Number(event.target.value))
+						}
 					>
 						{EXPIRY_OPTIONS.map((option) => (
 							<option key={option.label} value={option.value ?? "never"}>
@@ -140,8 +142,8 @@ export function ApiTokenSettings() {
 					const status = tokenStatus(token);
 					return (
 						<li key={token.id}>
-							<strong>{token.name}</strong> <code>{token.displayHint}…</code> · {token.scopes.join(", ")} ·
-							expires {formatDate(token.expiresAt, "never")} · last used{" "}
+							<strong>{token.name}</strong> <code>{token.displayHint}…</code> · {token.scopes.join(", ")}{" "}
+							· expires {formatDate(token.expiresAt, "never")} · last used{" "}
 							{formatDate(token.lastUsedAt, "never")}{" "}
 							{status ? (
 								`· ${status}`

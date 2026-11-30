@@ -67,15 +67,11 @@ export function zodDetails(error: ZodError): ApiErrorDetail[] {
 export function toApiError(error: unknown, context = "API request"): ApiError {
 	if (error instanceof ApiError) return error;
 	if (error instanceof ZodError) return badRequest("The request is invalid.", zodDetails(error));
-	if (
-		error instanceof Error &&
-		"status" in error &&
-		typeof error.status === "number" &&
-		codeByStatus[error.status]
-	) {
+	if (error instanceof Error && "status" in error && typeof error.status === "number" && codeByStatus[error.status]) {
 		return fromStatus(error.status, error.message);
 	}
-	if (error instanceof Prisma.PrismaClientKnownRequestError) {
+	const KnownRequestError = Prisma.PrismaClientKnownRequestError as unknown;
+	if (typeof KnownRequestError === "function" && error instanceof Prisma.PrismaClientKnownRequestError) {
 		if (error.code === "P2002") return conflict("A conflicting record already exists.");
 		if (error.code === "P2025") return notFound("The record was not found.");
 	}

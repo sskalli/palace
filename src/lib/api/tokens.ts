@@ -101,7 +101,8 @@ export async function createToken(userId: string, input: TokenCreateInput) {
 				tokenHash,
 				displayHint,
 				scopes: input.scopes,
-				expiresAt: input.expiresInDays === null ? null : new Date(now.getTime() + input.expiresInDays * 86_400_000),
+				expiresAt:
+					input.expiresInDays === null ? null : new Date(now.getTime() + input.expiresInDays * 86_400_000),
 			},
 			select: tokenSelect,
 		});

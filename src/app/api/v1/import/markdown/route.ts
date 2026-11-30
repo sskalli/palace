@@ -13,7 +13,11 @@ export const POST = apiRoute({ scope: "write", sessionOnly: true }, async ({ req
 		bytes = await readBodyBytes(request, IMPORT_LIMITS.requestBytes);
 	} catch (error) {
 		if (error instanceof ApiError && error.status === 413) {
-			throw new ApiError(413, "payload_too_large", "The import is too large. Import at most 2 MB of Markdown at a time.");
+			throw new ApiError(
+				413,
+				"payload_too_large",
+				"The import is too large. Import at most 2 MB of Markdown at a time.",
+			);
 		}
 		throw error;
 	}

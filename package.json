@@ -9,7 +9,8 @@
 		"db:deploy": "prisma migrate deploy",
 		"lint": "eslint .",
 		"typecheck": "tsc --noEmit",
-		"test": "vitest run"
+		"test": "vitest run",
+		"test:integration": "node scripts/test-api-integration.mjs"
 	},
 	"dependencies": {
 		"@codemirror/commands": "^6.11.1",
