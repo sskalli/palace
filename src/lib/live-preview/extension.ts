@@ -13,10 +13,7 @@ const plainRenderer: BlockRenderer = (container, source) => {
 	return () => {};
 };
 
-export type LinkTarget =
-	| { kind: "wiki"; title: string }
-	| { kind: "note"; id: string }
-	| { kind: "url"; href: string };
+export type LinkTarget = { kind: "wiki"; title: string } | { kind: "note"; id: string } | { kind: "url"; href: string };
 
 /** Maps an `href` from rendered markdown back to a link target. */
 export function linkTargetFromHref(href: string): LinkTarget {
