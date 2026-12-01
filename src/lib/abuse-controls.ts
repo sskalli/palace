@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import type { Principal } from "@/lib/api/principal";
 import { clientRateLimitId } from "@/lib/client-ip";
-import { consumeRateLimit, type RatePolicy } from "@/lib/rate-limit";
+import { consumeRateLimit, peekRateLimit, RATE_LIMITS, type RatePolicy } from "@/lib/rate-limit";
 
 function rateLimited(retryAfterSeconds: number): ApiError {
 	return new ApiError(429, "rate_limited", "Too many requests. Please try again later.", undefined, {
@@ -45,6 +45,34 @@ export async function enforceApiRateLimit(principal: Principal, request: Request
 			: []),
 		["apiIp", clientRateLimitId(request.headers)],
 	]);
+}
+
+/**
+ * Refuses bearer authentication from an IP that recently sent too many invalid tokens, before the token
+ * is looked up, so guessing or a misconfigured client cannot turn into unlimited database queries.
+ */
+export async function assertBearerAttemptsAllowed(request: Request): Promise<void> {
+	let failures: number;
+	try {
+		failures = await peekRateLimit("apiAuthFailIp", clientRateLimitId(request.headers));
+	} catch (error) {
+		console.error("Rate limiter unavailable", error instanceof Error ? error.message : error);
+		throw new ApiError(
+			503,
+			"service_unavailable",
+			"Service temporarily unavailable. Please try again.",
+			undefined,
+			{
+				"Retry-After": "30",
+			},
+		);
+	}
+	if (failures >= RATE_LIMITS.apiAuthFailIp.limit) throw rateLimited(RATE_LIMITS.apiAuthFailIp.windowSeconds);
+}
+
+/** Counts one invalid bearer credential against the client IP. */
+export async function recordBearerFailure(request: Request): Promise<void> {
+	await consumeAll([["apiAuthFailIp", clientRateLimitId(request.headers)]]);
 }
 
 /** Additional budget for expensive full-workspace ZIP exports. */

@@ -1,4 +1,4 @@
-import { enforceApiRateLimit } from "@/lib/abuse-controls";
+import { assertBearerAttemptsAllowed, enforceApiRateLimit, recordBearerFailure } from "@/lib/abuse-controls";
 import { getAuthenticatedUserId } from "@/lib/http";
 import { ApiError, forbidden } from "@/lib/api/errors";
 import { hasScope, type BearerAuthenticator, type Principal } from "@/lib/api/principal";
@@ -33,11 +33,18 @@ export function insufficientScope(scope: TokenScope): ApiError {
 export async function authenticate(request: Request, { allowSession = true } = {}): Promise<Principal> {
 	const header = request.headers.get("authorization");
 	if (header !== null) {
+		await assertBearerAttemptsAllowed(request);
 		const token = BEARER_PATTERN.exec(header)?.[1];
-		if (!token) throw unauthorized('Send credentials as "Authorization: Bearer <token>".', "invalid_request");
+		if (!token) {
+			await recordBearerFailure(request);
+			throw unauthorized('Send credentials as "Authorization: Bearer <token>".', "invalid_request");
+		}
 		const authenticator = bearerAuthenticators.find((candidate) => candidate.recognizes(token));
 		const principal = authenticator ? await authenticator.authenticate(token) : null;
-		if (!principal) throw unauthorized("The access token is invalid, expired or revoked.", "invalid_token");
+		if (!principal) {
+			await recordBearerFailure(request);
+			throw unauthorized("The access token is invalid, expired or revoked.", "invalid_token");
+		}
 		return principal;
 	}
 	if (!allowSession) throw unauthorized("A bearer token is required.");

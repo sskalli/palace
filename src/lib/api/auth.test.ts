@@ -9,6 +9,7 @@ import { assertSameOrigin, authenticate } from "@/lib/api/auth";
 import { generateToken, hashToken, looksLikePersonalAccessToken } from "@/lib/api/tokens";
 import { ApiError } from "@/lib/api/errors";
 import { z } from "zod";
+import { MemoryRateLimiter, RATE_LIMITS, setRateLimiter } from "@/lib/rate-limit";
 
 const origin = "https://palace.example";
 const tokenRow = (overrides = {}) => ({
@@ -60,6 +61,31 @@ describe("authenticate", () => {
 		expect([...principal.scopes]).toEqual(["read"]);
 		expect(mocks.findToken).toHaveBeenCalledWith(expect.objectContaining({ where: { tokenHash } }));
 		expect(mocks.session).not.toHaveBeenCalled();
+	});
+
+	it("refuses bearer attempts from an IP after repeated invalid tokens, before any token lookup", async () => {
+		setRateLimiter(new MemoryRateLimiter());
+		vi.stubEnv("VERCEL", "1");
+		try {
+			const headers = (ip: string) => ({ ...bearer(), "x-forwarded-for": ip });
+			mocks.findToken.mockResolvedValue(null);
+			for (let i = 0; i < RATE_LIMITS.apiAuthFailIp.limit; i++)
+				expect(
+					(await rejection(authenticate(new Request(origin, { headers: headers("203.0.113.9") })))).status,
+				).toBe(401);
+			mocks.findToken.mockClear();
+			const blocked = await rejection(authenticate(new Request(origin, { headers: headers("203.0.113.9") })));
+			expect(blocked.status).toBe(429);
+			expect(mocks.findToken).not.toHaveBeenCalled();
+			// Other clients are unaffected.
+			mocks.findToken.mockResolvedValue(tokenRow());
+			expect(await authenticate(new Request(origin, { headers: headers("192.0.2.4") }))).toMatchObject({
+				userId: "token-owner",
+			});
+		} finally {
+			setRateLimiter(null);
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("rejects unknown, expired, revoked and malformed bearer credentials without cookie fallback", async () => {
