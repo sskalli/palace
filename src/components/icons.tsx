@@ -124,6 +124,12 @@ export const ShrinkIcon = (props: IconProps) => (
 export const CollapseFoldersIcon = (props: IconProps) => (
 	<Svg {...props}>
 		{/* Two chevrons closing toward the middle (after svgrepo #379023 "expand-collapse"). */}
-		<path d="M5 3l7 7 7-7M5 21l7-7 7 7" strokeWidth={2.2} />
+		<path d="M8 4l4 4 4-4M8 20l4-4 4 4" strokeWidth={2} />
+	</Svg>
+);
+
+export const CodeIcon = (props: IconProps) => (
+	<Svg {...props}>
+		<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />
 	</Svg>
 );

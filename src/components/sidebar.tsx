@@ -7,6 +7,7 @@ import { signOut } from "next-auth/react";
 import { useEffect, useState, type ReactNode } from "react";
 import {
 	ArchiveIcon,
+	CodeIcon,
 	CollapseFoldersIcon,
 	DownloadIcon,
 	NotesIcon,
@@ -305,8 +306,8 @@ export function Sidebar({
 
 				<div className="sidebar-bottom">
 					<Link className="nav-action" href="/settings/api">
-						<span className="nav-icon" aria-hidden="true">
-							{"</>"}
+						<span className="nav-icon">
+							<CodeIcon />
 						</span>
 						<span className="nav-label">API access</span>
 					</Link>
