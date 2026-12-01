@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/lib/api-client";
+import { MarkdownCode } from "@/components/markdown-code";
+import { handleCodeCopy, preventCodeCopyFocus } from "@/lib/copy-code";
 
 interface Token {
 	id: string;
@@ -93,15 +95,21 @@ export function ApiTokenSettings() {
 				</p>
 			)}
 			{secret && (
-				<section role="status">
+				<section
+					className="settings-card token-secret"
+					role="status"
+					onPointerDown={preventCodeCopyFocus}
+					onMouseDown={preventCodeCopyFocus}
+					onClick={handleCodeCopy}
+				>
 					<p>Copy this token now. It is shown only once; store it somewhere private.</p>
-					<pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{secret}</pre>
+					<MarkdownCode>{secret}</MarkdownCode>
 					<button className="text-button" onClick={() => setSecret("")}>
 						I have copied it
 					</button>
 				</section>
 			)}
-			<form onSubmit={create} style={{ display: "grid", gap: 12, maxWidth: 420, margin: "18px 0" }}>
+			<form className="settings-card token-form" onSubmit={create}>
 				<label className="modal-field">
 					<span>Token name</span>
 					<input
@@ -127,35 +135,64 @@ export function ApiTokenSettings() {
 						))}
 					</select>
 				</label>
-				<label>
-					<input type="checkbox" checked={write} onChange={(event) => setWrite(event.target.checked)} /> Allow
-					creating and editing notes and folders (write)
+				<label className="settings-checkbox">
+					<input type="checkbox" checked={write} onChange={(event) => setWrite(event.target.checked)} />
+					<span>Allow creating and editing notes and folders (write)</span>
 				</label>
 				<button className="primary-button" disabled={busy}>
 					Create token
 				</button>
 			</form>
-			<h2>Your tokens</h2>
-			{tokens.length === 0 && <p className="muted-text">No tokens yet.</p>}
-			<ul style={{ display: "grid", gap: 8, padding: 0, listStyle: "none" }}>
-				{tokens.map((token) => {
-					const status = tokenStatus(token);
-					return (
-						<li key={token.id}>
-							<strong>{token.name}</strong> <code>{token.displayHint}…</code> · {token.scopes.join(", ")}{" "}
-							· expires {formatDate(token.expiresAt, "never")} · last used{" "}
-							{formatDate(token.lastUsedAt, "never")}{" "}
-							{status ? (
-								`· ${status}`
-							) : (
-								<button className="text-button" disabled={busy} onClick={() => void revoke(token.id)}>
-									Revoke
-								</button>
-							)}
-						</li>
-					);
-				})}
-			</ul>
+			<h2 className="settings-heading">Your tokens</h2>
+			{tokens.length === 0 ? (
+				<p className="muted-text">No tokens yet.</p>
+			) : (
+				<div className="token-table-wrap">
+					<table className="token-table">
+						<thead>
+							<tr>
+								<th scope="col">Name</th>
+								<th scope="col">Token</th>
+								<th scope="col">Access</th>
+								<th scope="col">Expires</th>
+								<th scope="col">Last used</th>
+								<th scope="col">
+									<span className="visually-hidden">Status</span>
+								</th>
+							</tr>
+						</thead>
+						<tbody>
+							{tokens.map((token) => {
+								const status = tokenStatus(token);
+								return (
+									<tr key={token.id} className={status ? "inactive" : undefined}>
+										<td className="token-name">{token.name}</td>
+										<td>
+											<code>{token.displayHint}…</code>
+										</td>
+										<td>{token.scopes.includes("write") ? "Read & write" : "Read only"}</td>
+										<td>{formatDate(token.expiresAt, "Never")}</td>
+										<td>{formatDate(token.lastUsedAt, "Never")}</td>
+										<td className="token-action">
+											{status ? (
+												<span className="token-status">{status}</span>
+											) : (
+												<button
+													className="text-button danger"
+													disabled={busy}
+													onClick={() => void revoke(token.id)}
+												>
+													Revoke
+												</button>
+											)}
+										</td>
+									</tr>
+								);
+							})}
+						</tbody>
+					</table>
+				</div>
+			)}
 		</div>
 	);
 }
