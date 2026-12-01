@@ -7,10 +7,11 @@ vi.mock("@/lib/notes", () => ({
 	refreshNoteLinks: mocks.links,
 }));
 import { importMarkdown } from "./import-markdown-server";
+import { ACCOUNT_LIMITS } from "./abuse-controls";
 
 const tx = {
-	folder: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn() },
-	note: { findMany: vi.fn(), create: vi.fn() },
+	folder: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), count: vi.fn() },
+	note: { findMany: vi.fn(), create: vi.fn(), count: vi.fn() },
 };
 
 beforeEach(() => {
@@ -19,6 +20,8 @@ beforeEach(() => {
 	tx.folder.findFirst.mockResolvedValue({ id: "target" });
 	tx.folder.findMany.mockResolvedValue([]);
 	tx.note.findMany.mockResolvedValue([]);
+	tx.note.count.mockResolvedValue(0);
+	tx.folder.count.mockResolvedValue(0);
 	let folders = 0,
 		notes = 0;
 	tx.folder.create.mockImplementation(async () => ({ id: `folder-${++folders}` }));
@@ -26,6 +29,20 @@ beforeEach(() => {
 });
 
 describe("atomic owned Markdown imports", () => {
+	it("rejects an import that would exceed the account note quota before creating anything", async () => {
+		tx.note.count.mockResolvedValue(ACCOUNT_LIMITS.note - 1);
+		await expect(
+			importMarkdown("owner", {
+				folderId: null,
+				files: [
+					{ path: ["a.md"], content: "" },
+					{ path: ["b.md"], content: "" },
+				],
+			}),
+		).rejects.toMatchObject({ status: 409 });
+		expect(tx.note.create).not.toHaveBeenCalled();
+	});
+
 	it("rejects a foreign destination before creating anything", async () => {
 		tx.folder.findFirst.mockResolvedValue(null);
 		await expect(

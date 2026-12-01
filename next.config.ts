@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { staticSecurityHeaders } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
 	experimental: {
@@ -6,6 +7,10 @@ const nextConfig: NextConfig = {
 	},
 	turbopack: {
 		root: process.cwd(),
+	},
+	poweredByHeader: false,
+	async headers() {
+		return [{ source: "/:path*", headers: staticSecurityHeaders(process.env.NODE_ENV === "production") }];
 	},
 };
 

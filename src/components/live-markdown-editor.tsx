@@ -22,7 +22,22 @@ import {
 	livePreviewKeymap,
 	livePreviewTheme,
 	type BlockRenderer,
+	type LinkOpener,
 } from "@/lib/live-preview/extension";
+import { useRouter } from "next/navigation";
+import { api, requestOpenNote } from "@/lib/api-client";
+
+/** Exact (trimmed) title match, mirroring how the server resolves wikilinks. */
+async function findNoteIdByTitle(title: string): Promise<string | null> {
+	try {
+		const { results } = await api<{ results: Array<{ id: string; title: string }> }>(
+			`/api/v1/search?q=${encodeURIComponent(title)}&limit=50`,
+		);
+		return results.find((note) => note.title.trim() === title)?.id ?? null;
+	} catch {
+		return null;
+	}
+}
 
 interface LiveMarkdownEditorProps {
 	value: string;
@@ -48,11 +63,36 @@ export function LiveMarkdownEditor({
 	const initialValue = useRef(value);
 	const rendererRef = useRef<BlockRenderer | null>(null);
 
-	const wikilinksRef = useRef(wikilinks);
+	const router = useRouter();
+	const openLinkRef = useRef<LinkOpener>(() => false);
 
 	useEffect(() => {
 		onChangeRef.current = onChange;
-		wikilinksRef.current = wikilinks;
+		const openNote = (id: string) => {
+			requestOpenNote(id);
+			router.push(`/notes/${encodeURIComponent(id)}`);
+		};
+		openLinkRef.current = (target) => {
+			if (target.kind === "note") {
+				openNote(target.id);
+				return true;
+			}
+			if (target.kind === "wiki") {
+				if (!target.title) return false;
+				const known = wikilinks.find((l) => l.rawTargetTitle === target.title)?.targetNoteId;
+				if (known) openNote(known);
+				// Links typed since the last save are not resolved yet: look the title up.
+				else
+					void findNoteIdByTitle(target.title).then((id) => {
+						if (id) openNote(id);
+					});
+				return true;
+			}
+			const href = normalizeHref(target.href);
+			if (!href) return false;
+			window.open(href, "_blank", "noopener,noreferrer");
+			return true;
+		};
 	});
 
 	const renderer = useMemo<BlockRenderer>(
@@ -110,20 +150,7 @@ export function LiveMarkdownEditor({
 					rendererCompartment.current.of(blockRenderer.of(rendererRef.current ?? (() => () => {}))),
 					livePreviewField,
 					livePreviewKeymap,
-					linkClickHandler((target) => {
-						let href: string | null = null;
-						if (target.kind === "wiki") {
-							const id = wikilinksRef.current.find(
-								(l) => l.rawTargetTitle === target.title,
-							)?.targetNoteId;
-							href = id ? `/notes/${encodeURIComponent(id)}` : null;
-						} else {
-							href = normalizeHref(target.href);
-						}
-						if (!href) return false;
-						window.open(href, "_blank", "noopener");
-						return true;
-					}),
+					linkClickHandler((target) => openLinkRef.current(target)),
 					livePreviewTheme,
 					EditorView.updateListener.of((update) => {
 						if (update.docChanged) onChangeRef.current(update.state.doc.toString());

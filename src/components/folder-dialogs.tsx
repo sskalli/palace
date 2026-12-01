@@ -66,7 +66,7 @@ export function FolderDialogs({
 					onUpsert(folder);
 					onClose();
 					try {
-						const saved = await api<FolderSummary>("/api/folders", {
+						const saved = await api<FolderSummary>("/api/v1/folders", {
 							method: "POST",
 							body: { id, name, parentId: folder.parentId },
 						});
@@ -97,7 +97,7 @@ export function FolderDialogs({
 						const saved =
 							name === folder.name
 								? folder
-								: await api<FolderSummary>(`/api/folders/${folder.id}`, {
+								: await api<FolderSummary>(`/api/v1/folders/${folder.id}`, {
 										method: "PATCH",
 										body: { name },
 									});
@@ -126,7 +126,7 @@ export function FolderDialogs({
 			danger
 			onConfirm={() =>
 				run(async () => {
-					await api(`/api/folders/${folder.id}`, { method: "DELETE" });
+					await api(`/api/v1/folders/${folder.id}`, { method: "DELETE" });
 					onDeleted(folder);
 				}, "The folder could not be deleted.")
 			}

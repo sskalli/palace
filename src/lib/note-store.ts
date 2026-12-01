@@ -232,7 +232,7 @@ export class NoteStore {
 		const pending = this.loading.get(id);
 		if (pending) return pending;
 		const generation = this.generation.get(id);
-		const work = this.request<NoteDetail>(`/api/notes/${id}`)
+		const work = this.request<NoteDetail>(`/api/v1/notes/${id}`)
 			.then((note) => {
 				if (this.generation.get(id) === generation) {
 					this.seed(note);
@@ -251,7 +251,7 @@ export class NoteStore {
 		const content = entry.note.contentMarkdown;
 		try {
 			const references = await this.request<Pick<NoteDetail, "wikilinks" | "backlinks" | "backlinksLimited">>(
-				`/api/notes/${id}/references`,
+				`/api/v1/notes/${id}/references`,
 			);
 			const current = this.entries.get(id);
 			if (!current || current.draft.contentMarkdown !== content || this.disposed) return;
@@ -296,7 +296,7 @@ export class NoteStore {
 			if (entry.creating) {
 				this.publish(id, { ...entry, saveState: "saving", error: "" });
 				try {
-					const created = await this.request<NoteDetail>("/api/notes", {
+					const created = await this.request<NoteDetail>("/api/v1/notes", {
 						method: "POST",
 						body: { id, folderId: entry.note.folderId },
 					});
@@ -331,7 +331,7 @@ export class NoteStore {
 			}
 			this.publish(id, { ...entry, saveState: "saving", error: "" });
 			try {
-				const saved = await this.request<Partial<NoteDetail>>(`/api/notes/${id}`, {
+				const saved = await this.request<Partial<NoteDetail>>(`/api/v1/notes/${id}`, {
 					method: "PATCH",
 					body: patch,
 				});

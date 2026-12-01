@@ -27,7 +27,7 @@ function notesUrl({ view, folderId, tag }: NotesFilter, cursor?: string): string
 	if (folderId) params.set("folderId", folderId);
 	if (tag) params.set("tag", tag);
 	if (cursor) params.set("cursor", cursor);
-	return `/api/notes?${params}`;
+	return `/api/v1/notes?${params}`;
 }
 
 /** A filtered, cursor-paginated list of notes. */
