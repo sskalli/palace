@@ -1,26 +1,37 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 - 2026-12-02
 
 ### Added
 
-- Public REST API at `/api/v1` with personal access tokens (read/write scopes, optional expiry, revocable from **API access** in the sidebar). See [docs/api.md](docs/api.md).
-- Remote MCP server at `/api/v1/mcp` so AI agents such as Claude Code can search, read, create, edit and archive notes and folders.
-- Bot and credential-stuffing protection for sign-up and sign-in: Postgres-backed rate limits, progressive account lockout, a honeypot, a minimum form-fill time, a password policy, and optional Cloudflare Turnstile.
-- API rate limits (per account, token and IP) and per-account note and folder quotas.
-
-### Security
-
-- Login lockouts are keyed on the email and client IP, so failed attempts from elsewhere can no longer lock the owner out of their account.
-- Nonce-based Content-Security-Policy and security headers (clickjacking protection, HSTS, Referrer-Policy, Permissions-Policy).
-- Invalid API tokens are limited per IP before any database lookup.
-- Registration is same-origin only, requires 10+ character passwords and rejects passwords found in known data breaches.
-- Next.js upgraded to 16.4.6.
-- Sign-in and registration responses no longer reveal whether an email is registered.
+- Public REST API at `/api/v1` for notes, folders, tags and search (list, read, create, update, archive). The web app uses the same API. See [docs/api.md](docs/api.md).
+- Personal access tokens, managed from **API access** in the sidebar: read or write scope, optional expiry, revocable. Tokens can never permanently delete anything.
+- MCP server at `/api/v1/mcp` (token only) so AI agents such as Claude Code can search and edit notes.
+- Bot protection for sign-in and sign-up: rate limits per IP and email, a progressive lockout per email and IP, a honeypot, a minimum form-fill time, and optional Cloudflare Turnstile.
+- API rate limits (per account, token and IP), a limit on invalid tokens, and per-account note and folder caps.
 
 ### Changed
 
-- The web app now uses the `/api/v1` endpoints. The unversioned `/api/*` resource routes were removed (`/api/auth` is unchanged).
+- The editor is wide by default; the width choice is remembered per device and shared by all notes.
+- New collapse-all-folders icon, and an icon for **API access** in the sidebar.
+- Registration requires passwords of at least 10 characters, rejects passwords found in known data breaches, and refuses cross-site requests.
+- Sign-in and sign-up responses no longer reveal whether an email is registered.
+- The unversioned `/api/*` resource routes were replaced by `/api/v1` (`/api/auth` is unchanged).
+
+### Fixed
+
+- Ctrl/Cmd+click on a link in a heading or table opened it twice.
+- Wikilinks can be Ctrl/Cmd+clicked in the editor, including links typed since the last save.
+
+### Security
+
+- Nonce-based Content-Security-Policy, clickjacking protection, HSTS, Referrer-Policy and Permissions-Policy headers.
+- Next.js upgraded to 16.4.6.
+
+### Upgrade notes
+
+- Run `npm run db:deploy` to add the `ApiToken` and `RateLimitBucket` tables.
+- Optional environment variables: `TURNSTILE_SECRET_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (Turnstile), `PASSWORD_BREACH_CHECK=off` (skip the breach check), `TRUST_PROXY_HEADERS=true` (self-hosting behind a proxy).
 
 ## [0.6.0](https://github.com/sskalli/palace/pull/46) - 2026-11-03
 
