@@ -9,7 +9,7 @@ export const PAT_PREFIX = "palace_pat_";
 const PAT_PATTERN = /^palace_pat_[A-Za-z0-9_-]{43}$/;
 /** Active (unrevoked, unexpired) tokens a single account may hold. */
 export const MAX_ACTIVE_TOKENS = 20;
-/** Revoked/expired rows are kept this long so the settings page can still show them. */
+/** Expired rows stay listed (as expired) this long; revoked rows are hidden but kept for the same period. */
 const RETAIN_INACTIVE_MS = 30 * 86_400_000;
 /** `lastUsedAt` is refreshed at most this often, so authenticated reads do not each cause a write. */
 const LAST_USED_RESOLUTION_MS = 60_000;
@@ -67,10 +67,10 @@ const tokenSelect = {
 	revokedAt: true,
 } as const;
 
-/** Token metadata for the owner's settings page; never includes the secret or its hash. */
+/** Metadata of the owner's unrevoked tokens; never includes the secret or its hash. */
 export async function listTokens(userId: string) {
 	return prisma.apiToken.findMany({
-		where: { userId },
+		where: { userId, revokedAt: null },
 		select: tokenSelect,
 		orderBy: [{ createdAt: "desc" }, { id: "desc" }],
 		take: 100,

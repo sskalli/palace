@@ -28,7 +28,6 @@ function formatDate(value: string | null, fallback: string) {
 }
 
 function tokenStatus(token: Token) {
-	if (token.revokedAt) return "Revoked";
 	if (token.expiresAt && new Date(token.expiresAt) <= new Date()) return "Expired";
 	return null;
 }
@@ -72,8 +71,8 @@ export function ApiTokenSettings() {
 		setBusy(true);
 		setError("");
 		try {
-			const revoked = await api<Token>(`/api/v1/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
-			setTokens((rows) => rows.map((row) => (row.id === id ? revoked : row)));
+			await api<Token>(`/api/v1/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
+			setTokens((rows) => rows.filter((row) => row.id !== id));
 		} catch (cause) {
 			setError(errorText(cause, "The token could not be revoked."));
 		} finally {
@@ -94,55 +93,57 @@ export function ApiTokenSettings() {
 					{error}
 				</p>
 			)}
-			{secret && (
-				<section
-					className="settings-card token-secret"
-					role="status"
-					onPointerDown={preventCodeCopyFocus}
-					onMouseDown={preventCodeCopyFocus}
-					onClick={handleCodeCopy}
-				>
-					<p>Copy this token now. It is shown only once; store it somewhere private.</p>
-					<MarkdownCode>{secret}</MarkdownCode>
-					<button className="text-button" onClick={() => setSecret("")}>
-						I have copied it
+			<div className="token-create-row">
+				<form className="settings-card token-form" onSubmit={create}>
+					<label className="modal-field">
+						<span>Token name</span>
+						<input
+							required
+							maxLength={80}
+							value={name}
+							onChange={(event) => setName(event.target.value)}
+							placeholder="Claude Code on laptop"
+						/>
+					</label>
+					<label className="modal-field">
+						<span>Expires</span>
+						<select
+							value={expiry ?? "never"}
+							onChange={(event) =>
+								setExpiry(event.target.value === "never" ? null : Number(event.target.value))
+							}
+						>
+							{EXPIRY_OPTIONS.map((option) => (
+								<option key={option.label} value={option.value ?? "never"}>
+									{option.label}
+								</option>
+							))}
+						</select>
+					</label>
+					<label className="settings-checkbox">
+						<input type="checkbox" checked={write} onChange={(event) => setWrite(event.target.checked)} />
+						<span>Allow creating and editing notes and folders (write)</span>
+					</label>
+					<button className="primary-button" disabled={busy}>
+						Create token
 					</button>
-				</section>
-			)}
-			<form className="settings-card token-form" onSubmit={create}>
-				<label className="modal-field">
-					<span>Token name</span>
-					<input
-						required
-						maxLength={80}
-						value={name}
-						onChange={(event) => setName(event.target.value)}
-						placeholder="Claude Code on laptop"
-					/>
-				</label>
-				<label className="modal-field">
-					<span>Expires</span>
-					<select
-						value={expiry ?? "never"}
-						onChange={(event) =>
-							setExpiry(event.target.value === "never" ? null : Number(event.target.value))
-						}
+				</form>
+				{secret && (
+					<section
+						className="settings-card token-secret"
+						role="status"
+						onPointerDown={preventCodeCopyFocus}
+						onMouseDown={preventCodeCopyFocus}
+						onClick={handleCodeCopy}
 					>
-						{EXPIRY_OPTIONS.map((option) => (
-							<option key={option.label} value={option.value ?? "never"}>
-								{option.label}
-							</option>
-						))}
-					</select>
-				</label>
-				<label className="settings-checkbox">
-					<input type="checkbox" checked={write} onChange={(event) => setWrite(event.target.checked)} />
-					<span>Allow creating and editing notes and folders (write)</span>
-				</label>
-				<button className="primary-button" disabled={busy}>
-					Create token
-				</button>
-			</form>
+						<p>Copy this token now. It is shown only once; store it somewhere private.</p>
+						<MarkdownCode>{secret}</MarkdownCode>
+						<button className="outline-button token-secret-close" onClick={() => setSecret("")}>
+							Close
+						</button>
+					</section>
+				)}
+			</div>
 			<h2 className="settings-heading">Your tokens</h2>
 			{tokens.length === 0 ? (
 				<p className="muted-text">No tokens yet.</p>
@@ -152,7 +153,6 @@ export function ApiTokenSettings() {
 						<thead>
 							<tr>
 								<th scope="col">Name</th>
-								<th scope="col">Token</th>
 								<th scope="col">Access</th>
 								<th scope="col">Expires</th>
 								<th scope="col">Last used</th>
@@ -167,9 +167,6 @@ export function ApiTokenSettings() {
 								return (
 									<tr key={token.id} className={status ? "inactive" : undefined}>
 										<td className="token-name">{token.name}</td>
-										<td>
-											<code>{token.displayHint}…</code>
-										</td>
 										<td>{token.scopes.includes("write") ? "Read & write" : "Read only"}</td>
 										<td>{formatDate(token.expiresAt, "Never")}</td>
 										<td>{formatDate(token.lastUsedAt, "Never")}</td>
@@ -178,7 +175,7 @@ export function ApiTokenSettings() {
 												<span className="token-status">{status}</span>
 											) : (
 												<button
-													className="text-button danger"
+													className="outline-button danger"
 													disabled={busy}
 													onClick={() => void revoke(token.id)}
 												>
