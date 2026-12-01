@@ -11,6 +11,11 @@
 
 ### Security
 
+- Login lockouts are keyed on the email and client IP, so failed attempts from elsewhere can no longer lock the owner out of their account.
+- Nonce-based Content-Security-Policy and security headers (clickjacking protection, HSTS, Referrer-Policy, Permissions-Policy).
+- Invalid API tokens are limited per IP before any database lookup.
+- Registration is same-origin only, requires 10+ character passwords and rejects passwords found in known data breaches.
+- Next.js upgraded to 16.4.6.
 - Sign-in and registration responses no longer reveal whether an email is registered.
 
 ### Changed
