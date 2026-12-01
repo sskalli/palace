@@ -1,8 +1,8 @@
-export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MIN_LENGTH = 10;
 /** bcrypt ignores everything after 72 bytes, so longer passwords would silently be truncated. */
 export const PASSWORD_MAX_BYTES = 72;
 
-// Most common leaked passwords that satisfy the length rule; a full breach-list check needs a network call.
+// Common passwords rejected offline; registration also checks the full breach corpus (breached-password.ts).
 const COMMON_PASSWORDS = new Set([
 	"12345678",
 	"123456789",

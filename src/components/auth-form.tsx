@@ -4,6 +4,7 @@ import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useState, type SubmitEventHandler } from "react";
 import { errorText } from "@/lib/api-client";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { TURNSTILE_SITE_KEY, TurnstileWidget } from "@/components/turnstile-widget";
 
 const LOGIN_MESSAGES: Record<string, string> = {
@@ -154,7 +155,7 @@ export function AuthForm({ formToken: initialFormToken }: { formToken: string })
 							type="password"
 							autoComplete={registering ? "new-password" : "current-password"}
 							required
-							minLength={registering ? 8 : 1}
+							minLength={registering ? PASSWORD_MIN_LENGTH : 1}
 							maxLength={72}
 							value={password}
 							onChange={(event) => setPassword(event.target.value)}

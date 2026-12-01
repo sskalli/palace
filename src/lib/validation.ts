@@ -1,3 +1,4 @@
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { z } from "zod";
 import { parseWikilinkTargets } from "@/lib/wikilinks";
 
@@ -14,7 +15,7 @@ const markdownSchema = z
 
 const passwordSchema = z
 	.string()
-	.min(8)
+	.min(PASSWORD_MIN_LENGTH)
 	.max(72)
 	.refine((value) => Buffer.byteLength(value, "utf8") <= 72);
 

@@ -7,6 +7,7 @@ import { POST } from "./route";
 import { issueFormToken } from "@/lib/form-token";
 import { MemoryRateLimiter, RATE_LIMITS, setRateLimiter } from "@/lib/rate-limit";
 import { setTurnstileFetch } from "@/lib/turnstile";
+import { setBreachFetch } from "@/lib/breached-password";
 
 const turnstile = vi.fn();
 const validBody = () => ({
@@ -15,10 +16,11 @@ const validBody = () => ({
 	password: "correct horse battery",
 	formToken: issueFormToken("register", Date.now() - 10_000),
 });
-const request = (body: unknown, ip = "203.0.113.7") =>
+const breach = vi.fn();
+const request = (body: unknown, ip = "203.0.113.7", site = "same-origin") =>
 	new Request("http://localhost/api/auth/register", {
 		method: "POST",
-		headers: { "content-type": "application/json", "x-forwarded-for": ip },
+		headers: { "content-type": "application/json", "x-forwarded-for": ip, "sec-fetch-site": site },
 		body: typeof body === "string" ? body : JSON.stringify(body),
 	});
 
@@ -29,6 +31,8 @@ beforeEach(() => {
 	setRateLimiter(new MemoryRateLimiter());
 	setTurnstileFetch(turnstile);
 	turnstile.mockReset();
+	setBreachFetch(breach);
+	breach.mockReset().mockResolvedValue(new Response(""));
 	mocks.hash.mockReset().mockResolvedValue("hashed");
 	mocks.create.mockReset().mockResolvedValue({ id: "new" });
 });
@@ -36,6 +40,7 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 	setRateLimiter(null);
 	setTurnstileFetch(null);
+	setBreachFetch(null);
 });
 
 describe("public registration", () => {
@@ -81,6 +86,22 @@ describe("public registration", () => {
 		const response = await POST(request({ ...validBody(), password: "password123" }));
 		expect(response.status).toBe(400);
 		expect((await response.json()).error).toContain("too common");
+		expect(mocks.create).not.toHaveBeenCalled();
+	});
+
+	it("rejects passwords found in known breaches", async () => {
+		const { createHash } = await import("node:crypto");
+		const digest = createHash("sha1").update("correct horse battery").digest("hex").toUpperCase();
+		breach.mockResolvedValueOnce(new Response(`${digest.slice(5)}:3`));
+		const response = await POST(request(validBody()));
+		expect(response.status).toBe(400);
+		expect((await response.json()).error).toContain("data breach");
+		expect(mocks.create).not.toHaveBeenCalled();
+	});
+
+	it("rejects cross-site registrations", async () => {
+		const response = await POST(request(validBody(), "203.0.113.7", "cross-site"));
+		expect(response.status).toBe(403);
 		expect(mocks.create).not.toHaveBeenCalled();
 	});
 

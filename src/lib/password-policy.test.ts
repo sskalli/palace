@@ -6,7 +6,7 @@ it("accepts a reasonable password", () => {
 });
 
 it.each([
-	["short", "at least 8"],
+	["shortpw", "at least 10"],
 	["password123", "too common"],
 	["aaaaaaaaaaaa", "varied"],
 	["é".repeat(37), "at most 72 bytes"],
