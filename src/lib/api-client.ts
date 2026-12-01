@@ -1,3 +1,13 @@
+/** Extracts the message from the API error format `{ "error": { "code", "message" } }`. */
+export function apiErrorMessage(payload: unknown): string | null {
+	if (typeof payload !== "object" || payload === null || !("error" in payload)) return null;
+	const error = payload.error;
+	if (typeof error === "string") return error;
+	if (typeof error === "object" && error !== null && "message" in error && typeof error.message === "string")
+		return error.message;
+	return null;
+}
+
 /** Calls the app's JSON API. Throws an Error carrying the server message (or `fallback`) on failure. */
 export async function api<T = unknown>(
 	url: string,
@@ -10,14 +20,24 @@ export async function api<T = unknown>(
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
 	const payload: unknown = await response.json().catch(() => null);
-	if (!response.ok) {
-		const message =
-			typeof payload === "object" && payload !== null && "error" in payload && typeof payload.error === "string"
-				? payload.error
-				: fallback;
-		throw new Error(message);
-	}
+	if (!response.ok) throw new Error(apiErrorMessage(payload) ?? fallback);
 	return payload as T;
+}
+
+/** Follows `nextCursor` through every page of a list endpoint and concatenates `key` from each page. */
+export async function apiAll<T, K extends string>(url: string, key: K, maxPages = 20): Promise<T[]> {
+	const items: T[] = [];
+	let cursor: string | null = null;
+	for (let page = 0; page < maxPages; page++) {
+		const separator = url.includes("?") ? "&" : "?";
+		const next: Record<K, T[]> & { nextCursor: string | null } = await api(
+			cursor ? `${url}${separator}cursor=${encodeURIComponent(cursor)}` : url,
+		);
+		items.push(...next[key]);
+		cursor = next.nextCursor;
+		if (!cursor) break;
+	}
+	return items;
 }
 
 export function errorText(cause: unknown, fallback: string): string {

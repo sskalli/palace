@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Public REST API at `/api/v1` with personal access tokens (read/write scopes, optional expiry, revocable from **API access** in the sidebar). See [docs/api.md](docs/api.md).
+- Remote MCP server at `/api/v1/mcp` so AI agents such as Claude Code can search, read, create, edit and archive notes and folders.
+- Bot and credential-stuffing protection for sign-up and sign-in: Postgres-backed rate limits, progressive account lockout, a honeypot, a minimum form-fill time, a password policy, and optional Cloudflare Turnstile.
+- API rate limits (per account, token and IP) and per-account note and folder quotas.
+
+### Security
+
+- Login lockouts are keyed on the email and client IP, so failed attempts from elsewhere can no longer lock the owner out of their account.
+- Nonce-based Content-Security-Policy and security headers (clickjacking protection, HSTS, Referrer-Policy, Permissions-Policy).
+- Invalid API tokens are limited per IP before any database lookup.
+- Registration is same-origin only, requires 10+ character passwords and rejects passwords found in known data breaches.
+- Next.js upgraded to 16.4.6.
+- Sign-in and registration responses no longer reveal whether an email is registered.
+
+### Changed
+
+- The web app now uses the `/api/v1` endpoints. The unversioned `/api/*` resource routes were removed (`/api/auth` is unchanged).
+
 ## [0.6.0](https://github.com/sskalli/palace/pull/46) - 2026-11-03
 
 ### Added

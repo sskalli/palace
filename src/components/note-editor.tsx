@@ -22,6 +22,7 @@ import { useFolders } from "@/components/folders-context";
 import { folderPath } from "@/lib/folder-tree";
 import { TagEditor } from "@/components/tag-editor";
 import { useNoteEditor, type SaveState } from "@/hooks/use-note-editor";
+import { useEditorWidth } from "@/hooks/use-editor-width";
 import { downloadMarkdownExport } from "@/lib/download-export";
 
 const SAVE_LABELS: Record<SaveState, string> = { saved: "Saved", saving: "Saving…", failed: "Save failed" };
@@ -32,7 +33,8 @@ export function NoteEditor({ noteId }: { noteId: string }) {
 	const store = useNoteStore();
 	const folders = useFolders();
 	const [preview, setPreview] = useState(false);
-	const [wide, setWide] = useState(false);
+	const [editorWidth, setEditorWidth] = useEditorWidth();
+	const wide = editorWidth === "wide";
 	const [downloading, setDownloading] = useState(false);
 	const [downloadError, setDownloadError] = useState("");
 	const pageTitle = draft?.title.trim() || "Untitled note";
@@ -143,7 +145,7 @@ export function NoteEditor({ noteId }: { noteId: string }) {
 							aria-label={widthLabel}
 							aria-pressed={wide}
 							data-editor-width-toggle=""
-							onClick={() => setWide((value) => !value)}
+							onClick={() => setEditorWidth(wide ? "narrow" : "wide")}
 						>
 							{wide ? <ShrinkIcon /> : <ExpandIcon />}
 						</button>

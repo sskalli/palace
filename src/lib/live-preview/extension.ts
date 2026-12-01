@@ -13,7 +13,25 @@ const plainRenderer: BlockRenderer = (container, source) => {
 	return () => {};
 };
 
-export type LinkTarget = { kind: "wiki"; title: string } | { kind: "url"; href: string };
+export type LinkTarget = { kind: "wiki"; title: string } | { kind: "note"; id: string } | { kind: "url"; href: string };
+
+/** Maps an `href` from rendered markdown back to a link target. */
+export function linkTargetFromHref(href: string): LinkTarget {
+	const note = /^\/notes\/([^/?#]+)$/.exec(href);
+	return note ? { kind: "note", id: decodeURIComponent(note[1]) } : { kind: "url", href };
+}
+
+/** Whether a mouse event is the "open link" gesture (Ctrl on Windows/Linux, Cmd on macOS). */
+export function isOpenLinkGesture(event: Pick<MouseEvent, "button" | "ctrlKey" | "metaKey">) {
+	return event.button === 0 && (event.ctrlKey || event.metaKey);
+}
+
+/** Opens a link target; returns false when there is nothing to open. */
+export type LinkOpener = (target: LinkTarget) => boolean;
+
+const linkOpener = Facet.define<LinkOpener, LinkOpener | null>({
+	combine: (values) => values[0] ?? null,
+});
 
 /** Finds the `[[wikilink]]` or `[text](url)` covering `offset` in a single line of source. */
 export function findLinkAt(text: string, offset: number): LinkTarget | null {
@@ -64,20 +82,31 @@ function findMarkdownLinkAt(text: string, offset: number): LinkTarget | null {
 	return null;
 }
 
-/** Ctrl/Cmd+click on a link in the editable source opens it via `open`. */
-export function linkClickHandler(open: (target: LinkTarget) => boolean) {
-	return EditorView.domEventHandlers({
-		mousedown(event, view) {
-			if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false;
-			const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
-			if (pos === null) return false;
-			const line = view.state.doc.lineAt(pos);
-			const target = findLinkAt(line.text, pos - line.from);
-			if (!target || !open(target)) return false;
-			event.preventDefault();
-			return true;
-		},
-	});
+/**
+ * Ctrl/Cmd+click on a link opens it via `open`, both in the editable source and in
+ * rendered blocks (headings, tables). Rendered blocks open links on `click`, not
+ * `mousedown`, so the browser's own Ctrl+click on the `<a>` can be cancelled.
+ */
+export function linkClickHandler(open: LinkOpener) {
+	return [
+		linkOpener.of(open),
+		EditorView.domEventHandlers({
+			mousedown(event, view) {
+				if (!isOpenLinkGesture(event)) return false;
+				const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+				if (pos === null) return false;
+				const line = view.state.doc.lineAt(pos);
+				const target = findLinkAt(line.text, pos - line.from);
+				if (!target || !open(target)) return false;
+				event.preventDefault();
+				return true;
+			},
+		}),
+	];
+}
+
+function renderedAnchor(target: EventTarget | null): HTMLAnchorElement | null {
+	return target instanceof Element ? target.closest("a") : null;
 }
 
 export const blockRenderer = Facet.define<BlockRenderer, BlockRenderer>({
@@ -146,16 +175,21 @@ class RenderedBlockWidget extends WidgetType {
 			if (event.button !== 0) return;
 			if (codeCopyButton(event.target)) return;
 			event.preventDefault();
-			const anchor = event.target instanceof Element ? event.target.closest("a") : null;
-			if (anchor && (event.ctrlKey || event.metaKey)) {
-				const href = anchor.getAttribute("href");
-				if (href) window.open(href, "_blank", "noopener");
-				return;
-			}
+			// The link itself opens on `click` below; just keep the caret where it is.
+			if (isOpenLinkGesture(event) && renderedAnchor(event.target)) return;
 			const start = view.posAtDOM(dom);
 			const pos = targetOffset(view, start, start + this.source.length, this.kind, dom, event);
 			view.dispatch({ selection: EditorSelection.cursor(pos), scrollIntoView: false });
 			view.focus();
+		});
+		dom.addEventListener("click", (event) => {
+			const anchor = renderedAnchor(event.target);
+			if (!anchor) return;
+			// Never let the browser follow rendered links natively: a plain click edits,
+			// and Ctrl/Cmd+click goes through the editor's opener exactly once.
+			event.preventDefault();
+			const href = anchor.getAttribute("href");
+			if (href && isOpenLinkGesture(event)) view.state.facet(linkOpener)?.(linkTargetFromHref(href));
 		});
 		return dom;
 	}

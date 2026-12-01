@@ -1,7 +1,7 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { compare } from "bcryptjs";
 import { z } from "zod";
+import { guardedLogin, LoginRejected, type LoginFailureCode } from "@/lib/login-guard";
 import { prisma } from "@/lib/prisma";
 
 const credentialsSchema = z.object({
@@ -18,6 +18,14 @@ const credentialsSchema = z.object({
 		.refine((value) => Buffer.byteLength(value, "utf8") <= 72),
 });
 
+/** Auth.js puts `code` in the sign-in response so the form can react (e.g. show a challenge). */
+class LoginError extends CredentialsSignin {
+	constructor(code: LoginFailureCode) {
+		super(code);
+		this.code = code;
+	}
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
 	session: { strategy: "jwt" },
 	pages: { signIn: "/login" },
@@ -26,17 +34,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 			credentials: {
 				email: { label: "Email", type: "email" },
 				password: { label: "Password", type: "password" },
+				turnstileToken: {},
 			},
-			async authorize(credentials) {
+			async authorize(credentials, request) {
 				const parsed = credentialsSchema.safeParse(credentials);
-				if (!parsed.success) return null;
-
-				const user = await prisma.user.findUnique({
-					where: { email: parsed.data.email },
-					select: { id: true, email: true, name: true, passwordHash: true },
-				});
-				if (!user || !(await compare(parsed.data.password, user.passwordHash))) return null;
-				return { id: user.id, email: user.email, name: user.name };
+				if (!parsed.success) throw new LoginError("credentials");
+				try {
+					return await guardedLogin(
+						{ ...parsed.data, turnstileToken: credentials.turnstileToken, headers: request.headers },
+						(email) =>
+							prisma.user.findUnique({
+								where: { email },
+								select: { id: true, email: true, name: true, passwordHash: true },
+							}),
+					);
+				} catch (error) {
+					if (error instanceof LoginRejected) throw new LoginError(error.code);
+					throw error;
+				}
 			},
 		}),
 	],

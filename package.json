@@ -9,7 +9,8 @@
 		"db:deploy": "prisma migrate deploy",
 		"lint": "eslint .",
 		"typecheck": "tsc --noEmit",
-		"test": "vitest run"
+		"test": "vitest run",
+		"test:integration": "node scripts/test-api-integration.mjs"
 	},
 	"dependencies": {
 		"@codemirror/commands": "^6.11.1",
@@ -19,10 +20,11 @@
 		"@codemirror/view": "^6.43.15",
 		"@lezer/common": "^1.5.3",
 		"@lezer/markdown": "^1.8.1",
+		"@modelcontextprotocol/sdk": "^1.32.2",
 		"@prisma/client": "6.12.0",
 		"bcryptjs": "^3.0.2",
 		"jszip": "^3.10.1",
-		"next": "^16.4.2",
+		"next": "^16.4.6",
 		"next-auth": "^5.0.0-beta.30",
 		"react": "^19.1.0",
 		"react-dom": "^19.1.0",

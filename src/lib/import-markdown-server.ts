@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { enforceAccountQuota } from "@/lib/abuse-controls";
 import { makePreview, refreshNoteLinks } from "@/lib/notes";
 import {
 	availableImportName,
@@ -10,6 +11,12 @@ import {
 
 /** One transaction means an invalid destination or failed write cannot leave a partial import. */
 export async function importMarkdown(userId: string, input: MarkdownImport): Promise<ImportSummary> {
+	// Upper bound on new folders: every distinct directory prefix in the drop.
+	const directories = new Set(
+		input.files.flatMap((file) =>
+			file.path.slice(0, -1).map((_, depth) => JSON.stringify(file.path.slice(0, depth + 1))),
+		),
+	);
 	for (let attempt = 0; ; attempt++) {
 		try {
 			return await prisma.$transaction(
@@ -19,6 +26,8 @@ export async function importMarkdown(userId: string, input: MarkdownImport): Pro
 						!(await tx.folder.findFirst({ where: { id: input.folderId, userId }, select: { id: true } }))
 					)
 						throw new MarkdownImportError("Choose a folder belonging to your account.", 404);
+					await enforceAccountQuota(tx, userId, "note", input.files.length);
+					if (directories.size) await enforceAccountQuota(tx, userId, "folder", directories.size);
 					const folders = new Map<string, string>();
 					const folderNames = new Map<string | null, Set<string>>();
 					const noteNames = new Map<string | null, Set<string>>();
