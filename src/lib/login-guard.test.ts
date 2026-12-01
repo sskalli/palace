@@ -67,18 +67,33 @@ describe("guarded credential login", () => {
 		});
 	});
 
-	it("locks an account progressively after repeated failures from many IPs", async () => {
-		for (let i = 0; i < RATE_LIMITS.loginLockShort.limit; i++)
-			await attempt({ headers: new Headers({ "x-forwarded-for": `198.51.100.${i}` }) }).catch(() => undefined);
-		// Even the right password is refused while locked, and bcrypt is not run.
+	const fromIp = (ip: string) => ({ headers: new Headers({ "x-forwarded-for": ip }) });
+
+	it("locks an email progressively, but only from the IP that keeps failing", async () => {
+		await failTimes(RATE_LIMITS.loginLockShort.limit);
+		// Even the right password is refused from that IP while locked, and bcrypt is not run.
 		mocks.compare.mockClear();
 		await expect(attempt({ password: "right" })).rejects.toMatchObject({ code: "rate_limited" });
 		expect(mocks.compare).not.toHaveBeenCalled();
+		// The owner, from their own IP, is not affected.
+		expect(await attempt({ password: "right", ...fromIp("192.0.2.1") })).toMatchObject({ id: "u1" });
 		// The short tier expires; the medium tier still has budget left.
 		now += RATE_LIMITS.loginLockShort.windowSeconds * 1000;
-		expect(
-			await attempt({ password: "right", headers: new Headers({ "x-forwarded-for": "192.0.2.1" }) }),
-		).toMatchObject({ id: "u1" });
+		expect(await attempt({ password: "right" })).toMatchObject({ id: "u1" });
+	});
+
+	it("does not let failures spread across many IPs lock the owner out", async () => {
+		for (let i = 0; i < RATE_LIMITS.loginLockLong.limit; i++)
+			await attempt(fromIp(`198.51.100.${i}`)).catch(() => undefined);
+		expect(await attempt({ password: "right", ...fromIp("192.0.2.1") })).toMatchObject({ id: "u1" });
+	});
+
+	it("without Turnstile, stops distributed guessing at the account-wide backstop", async () => {
+		for (let i = 0; i < RATE_LIMITS.loginLockAccountBackstop.limit; i++)
+			await attempt(fromIp(`198.51.${Math.floor(i / 200)}.${i % 200}`)).catch(() => undefined);
+		await expect(attempt({ password: "right", ...fromIp("192.0.2.1") })).rejects.toMatchObject({
+			code: "rate_limited",
+		});
 	});
 
 	it("clears account failures after a successful login", async () => {
@@ -117,6 +132,17 @@ describe("guarded credential login", () => {
 				await attempt({ email: `user${i}@example.org` }).catch(() => undefined);
 			await expect(attempt({ email: "other@example.org", password: "right" })).rejects.toMatchObject({
 				code: "challenge_required",
+			});
+		});
+
+		it("never locks the account itself; distributed failures only require a challenge", async () => {
+			for (let i = 0; i < RATE_LIMITS.loginLockAccountBackstop.limit; i++)
+				await attempt({ ...fromIp(`198.51.${Math.floor(i / 200)}.${i % 200}`), turnstileToken: "t" }).catch(
+					() => undefined,
+				);
+			turnstile.mockResolvedValue(Response.json({ success: true, action: "login" }));
+			expect(await attempt({ password: "right", turnstileToken: "good", ...fromIp("192.0.2.1") })).toMatchObject({
+				id: "u1",
 			});
 		});
 

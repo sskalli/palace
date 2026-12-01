@@ -72,10 +72,20 @@ export const RATE_LIMITS = {
 	loginFailIp: { limit: 5, windowSeconds: 15 * 60 },
 	/** Failed attempts per normalized email: a challenge is required once `limit` is reached. */
 	loginFailAccount: { limit: 3, windowSeconds: 15 * 60 },
-	/** Progressive account lockout tiers: reaching any tier locks the account until that window ends. */
+	/**
+	 * Progressive lockout tiers, keyed per email + client IP: reaching any tier blocks that email from that
+	 * IP until the window ends. Keying on the pair means nobody can lock another person out of their account.
+	 */
 	loginLockShort: { limit: 10, windowSeconds: 15 * 60 },
 	loginLockMedium: { limit: 20, windowSeconds: 60 * 60 },
 	loginLockLong: { limit: 50, windowSeconds: 24 * 60 * 60 },
+	/**
+	 * Account-wide backstop against distributed guessing, used only when Turnstile is not configured
+	 * (with Turnstile, account-wide failures require a challenge instead of locking the account).
+	 */
+	loginLockAccountBackstop: { limit: 100, windowSeconds: 24 * 60 * 60 },
+	/** Invalid bearer credentials per client IP; checked before any token lookup hits the database. */
+	apiAuthFailIp: { limit: 20, windowSeconds: 15 * 60 },
 	/** Registration attempts per IP. */
 	registerIp: { limit: 5, windowSeconds: 60 * 60 },
 	registerIpDaily: { limit: 20, windowSeconds: 24 * 60 * 60 },

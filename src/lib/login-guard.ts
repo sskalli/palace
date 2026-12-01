@@ -20,7 +20,16 @@ export class LoginRejected extends Error {
 export const DUMMY_PASSWORD_HASH = "$2b$12$qNLxWFYatXF4dVg8.2wos.Qc29y4XO/z9NqbGtIGAzSRIyVNOdd5u";
 
 const LOCK_TIERS: RatePolicy[] = ["loginLockShort", "loginLockMedium", "loginLockLong"];
-const ACCOUNT_FAILURE_POLICIES: RatePolicy[] = ["loginFailAccount", ...LOCK_TIERS];
+const ACCOUNT_POLICIES: RatePolicy[] = ["loginFailAccount", "loginLockAccountBackstop"];
+
+/** Lockout identity: the email from one client IP, so failures elsewhere never lock the owner out. */
+function lockIdentity(email: string, ipId: string): string {
+	return `${email}|${ipId}`;
+}
+
+async function overLimit(policy: RatePolicy, identity: string): Promise<boolean> {
+	return (await peekRateLimit(policy, identity)) >= RATE_LIMITS[policy].limit;
+}
 
 export interface LoginAttempt {
 	email: string;
@@ -60,10 +69,15 @@ export async function guardedLogin(
 	const ip = await consumeRateLimit("loginIp", ipId);
 	if (!ip.allowed) throw new LoginRejected("rate_limited");
 
-	// Progressive lockout: once any tier's failure budget is spent, wait for that window to end.
-	const tierCounts = await Promise.all(LOCK_TIERS.map((policy) => peekRateLimit(policy, email)));
-	if (tierCounts.some((count, index) => count >= RATE_LIMITS[LOCK_TIERS[index]].limit))
-		throw new LoginRejected("rate_limited");
+	// Progressive lockout of this email from this IP: once a tier's budget is spent, wait for its window.
+	const pair = lockIdentity(email, ipId);
+	const locked = await Promise.all([
+		...LOCK_TIERS.map((policy) => overLimit(policy, pair)),
+		// Without Turnstile there is no challenge to fall back on, so a high account-wide cap stops
+		// guessing spread across many IPs. With Turnstile, account-wide failures only require a challenge.
+		turnstileEnabled() ? false : overLimit("loginLockAccountBackstop", email),
+	]);
+	if (locked.some(Boolean)) throw new LoginRejected("rate_limited");
 
 	if (await challengeRequired(ipId, email)) {
 		if (!attempt.turnstileToken) throw new LoginRejected("challenge_required");
@@ -80,12 +94,17 @@ export async function guardedLogin(
 	if (!user || !valid) {
 		await Promise.all([
 			consumeRateLimit("loginFailIp", ipId),
-			...ACCOUNT_FAILURE_POLICIES.map((policy) => consumeRateLimit(policy, email)),
+			...ACCOUNT_POLICIES.map((policy) => consumeRateLimit(policy, email)),
+			...LOCK_TIERS.map((policy) => consumeRateLimit(policy, pair)),
 		]);
 		throw new LoginRejected((await challengeRequired(ipId, email)) ? "credentials_challenge" : "credentials");
 	}
 
-	// A successful login clears the account's failure history (not the IP's).
-	await Promise.all(ACCOUNT_FAILURE_POLICIES.map((policy) => resetRateLimit(policy, email)));
+	// A successful login clears the account's failure history and this IP's lockout for it (not the IP's
+	// own failure count, which also covers other emails).
+	await Promise.all([
+		...ACCOUNT_POLICIES.map((policy) => resetRateLimit(policy, email)),
+		...LOCK_TIERS.map((policy) => resetRateLimit(policy, pair)),
+	]);
 	return { id: user.id, email: user.email, name: user.name };
 }
