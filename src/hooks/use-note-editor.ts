@@ -41,6 +41,7 @@ export function useNoteEditor(noteId: string) {
 	const flush = useCallback(() => {
 		void store.flush(noteId);
 	}, [store, noteId]);
+	const reload = useCallback(() => store.reload(noteId), [store, noteId]);
 	const remove = useCallback(async () => {
 		await store.flush(noteId);
 		if (store.get(noteId)?.saveState === "failed") throw new Error("Save your changes before deleting this note.");
@@ -57,6 +58,7 @@ export function useNoteEditor(noteId: string) {
 		saveState: entry?.saveState ?? "saved",
 		saveError: entry?.error ?? "",
 		update,
+		reload,
 		flush,
 		retry: flush,
 		remove,

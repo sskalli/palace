@@ -10,6 +10,7 @@ import {
 	ShrinkIcon,
 	PenIcon,
 	PinIcon,
+	SharedIcon,
 	TrashIcon,
 	UnarchiveIcon,
 } from "@/components/icons";
@@ -19,19 +20,29 @@ import { Modal } from "@/components/modal";
 import { useNoteStore } from "@/components/note-store-context";
 import { errorText, requestOpenNote } from "@/lib/api-client";
 import { useFolders } from "@/components/folders-context";
+import { useSharedWithMe } from "@/components/shared-context";
 import { folderPath } from "@/lib/folder-tree";
 import { TagEditor } from "@/components/tag-editor";
 import { useNoteEditor, type SaveState } from "@/hooks/use-note-editor";
 import { useEditorWidth } from "@/hooks/use-editor-width";
 import { downloadMarkdownExport } from "@/lib/download-export";
 
-const SAVE_LABELS: Record<SaveState, string> = { saved: "Saved", saving: "Saving…", failed: "Save failed" };
+const SAVE_LABELS: Record<SaveState, string> = {
+	saved: "Saved",
+	saving: "Saving…",
+	failed: "Save failed",
+	conflict: "Not saved",
+};
 
 export function NoteEditor({ noteId }: { noteId: string }) {
-	const { note, folderId, draft, loadError, saveState, saveError, update, flush, retry, remove } =
+	const { note, folderId, draft, loadError, saveState, saveError, update, flush, retry, reload, remove } =
 		useNoteEditor(noteId);
 	const store = useNoteStore();
 	const folders = useFolders();
+	const shared = useSharedWithMe();
+	const [reloading, setReloading] = useState(false);
+	const [reloadError, setReloadError] = useState("");
+	const [copyState, setCopyState] = useState<"" | "copied" | "failed">("");
 	const [preview, setPreview] = useState(false);
 	const [editorWidth, setEditorWidth] = useEditorWidth();
 	const wide = editorWidth === "wide";
@@ -72,6 +83,37 @@ export function NoteEditor({ noteId }: { noteId: string }) {
 		flush();
 	}
 
+	// Notes shared with the user: owners keep the full editor; editors change title and body; viewers only read.
+	const role = note.access?.role ?? "owner";
+	const isOwner = role === "owner";
+	const readOnly = role === "view";
+	const conflict = saveState === "conflict";
+	const path = isOwner ? folderPath(folders, folderId) : folderPath(shared.folders, folderId);
+
+	async function reloadLatest() {
+		setReloading(true);
+		setReloadError("");
+		try {
+			await reload();
+			setCopyState("");
+		} catch (cause) {
+			setReloadError(errorText(cause, "The latest version could not be loaded."));
+		} finally {
+			setReloading(false);
+		}
+	}
+
+	async function copyDraft() {
+		if (!draft) return;
+		const text = draft.title.trim() ? `${draft.title.trim()}\n\n${draft.contentMarkdown}` : draft.contentMarkdown;
+		try {
+			await navigator.clipboard.writeText(text);
+			setCopyState("copied");
+		} catch {
+			setCopyState("failed");
+		}
+	}
+
 	const previewLabel = preview ? "Back to writing" : "Preview";
 	const widthLabel = wide ? "Narrow editor" : "Wide editor";
 	const pinLabel = draft.isPinned ? "Unpin note" : "Pin note";
@@ -102,13 +144,18 @@ export function NoteEditor({ noteId }: { noteId: string }) {
 			<div className={`editor-wrap${wide ? " wide" : ""}`}>
 				<div className="editor-toolbar">
 					<div className="editor-toolbar-left">
-						<Link className="text-button" href={draft.archived ? "/?view=archived" : "/"}>
+						<Link className="text-button" href={draft.archived && isOwner ? "/?view=archived" : "/"}>
 							← Notes
 						</Link>
-						<span className={`save-status ${saveState === "saved" ? "" : saveState}`} aria-live="polite">
-							<span className="save-dot" />
-							{SAVE_LABELS[saveState]}
-						</span>
+						{!readOnly && (
+							<span
+								className={`save-status ${saveState === "saved" ? "" : saveState}`}
+								aria-live="polite"
+							>
+								<span className="save-dot" />
+								{SAVE_LABELS[saveState]}
+							</span>
+						)}
 						{saveState === "failed" && (
 							<button className="text-button" onClick={retry}>
 								Retry
@@ -116,29 +163,31 @@ export function NoteEditor({ noteId }: { noteId: string }) {
 						)}
 					</div>
 					<div className="editor-toolbar-right">
-						<button
-							className="icon-button"
-							title="Download Markdown"
-							aria-label="Download Markdown"
-							disabled={downloading}
-							onClick={async () => {
-								setDownloading(true);
-								setDownloadError("");
-								try {
-									await downloadMarkdownExport(
-										store,
-										[noteId],
-										`?noteId=${encodeURIComponent(noteId)}`,
-									);
-								} catch (cause) {
-									setDownloadError(errorText(cause, "The note could not be downloaded."));
-								} finally {
-									setDownloading(false);
-								}
-							}}
-						>
-							<DownloadIcon />
-						</button>
+						{isOwner && (
+							<button
+								className="icon-button"
+								title="Download Markdown"
+								aria-label="Download Markdown"
+								disabled={downloading}
+								onClick={async () => {
+									setDownloading(true);
+									setDownloadError("");
+									try {
+										await downloadMarkdownExport(
+											store,
+											[noteId],
+											`?noteId=${encodeURIComponent(noteId)}`,
+										);
+									} catch (cause) {
+										setDownloadError(errorText(cause, "The note could not be downloaded."));
+									} finally {
+										setDownloading(false);
+									}
+								}}
+							>
+								<DownloadIcon />
+							</button>
+						)}
 						<button
 							className="icon-button"
 							title={widthLabel}
@@ -149,31 +198,37 @@ export function NoteEditor({ noteId }: { noteId: string }) {
 						>
 							{wide ? <ShrinkIcon /> : <ExpandIcon />}
 						</button>
-						<button
-							className="icon-button"
-							title={previewLabel}
-							aria-label={previewLabel}
-							onClick={() => setPreview((value) => !value)}
-						>
-							{preview ? <PenIcon /> : <EyeIcon />}
-						</button>
-						<button
-							className="icon-button"
-							title={pinLabel}
-							aria-label={pinLabel}
-							onClick={() => update({ isPinned: !draft.isPinned })}
-						>
-							<PinIcon filled={draft.isPinned} />
-						</button>
-						<button
-							className="icon-button"
-							title={archiveLabel}
-							aria-label={archiveLabel}
-							onClick={() => update({ archived: !draft.archived })}
-						>
-							{draft.archived ? <UnarchiveIcon /> : <ArchiveIcon />}
-						</button>
-						{draft.archived && (
+						{!readOnly && (
+							<button
+								className="icon-button"
+								title={previewLabel}
+								aria-label={previewLabel}
+								onClick={() => setPreview((value) => !value)}
+							>
+								{preview ? <PenIcon /> : <EyeIcon />}
+							</button>
+						)}
+						{isOwner && (
+							<>
+								<button
+									className="icon-button"
+									title={pinLabel}
+									aria-label={pinLabel}
+									onClick={() => update({ isPinned: !draft.isPinned })}
+								>
+									<PinIcon filled={draft.isPinned} />
+								</button>
+								<button
+									className="icon-button"
+									title={archiveLabel}
+									aria-label={archiveLabel}
+									onClick={() => update({ archived: !draft.archived })}
+								>
+									{draft.archived ? <UnarchiveIcon /> : <ArchiveIcon />}
+								</button>
+							</>
+						)}
+						{isOwner && draft.archived && (
 							<button
 								className="icon-button danger"
 								title="Delete permanently"
@@ -195,11 +250,41 @@ export function NoteEditor({ noteId }: { noteId: string }) {
 						{saveError}
 					</div>
 				)}
+				{conflict && (
+					<div className="message-error message-spaced edit-conflict" role="alert">
+						<p>{saveError}</p>
+						<div className="edit-conflict-actions">
+							<button className="text-button" onClick={() => void copyDraft()}>
+								{copyState === "copied" ? "Copied" : "Copy my text"}
+							</button>
+							<button className="primary-button" onClick={() => void reloadLatest()} disabled={reloading}>
+								{reloading ? "Reloading…" : "Reload"}
+							</button>
+						</div>
+						{copyState === "failed" && (
+							<p>Your text could not be copied. Select it and copy it manually.</p>
+						)}
+						{reloadError && <p>{reloadError}</p>}
+					</div>
+				)}
+				{!isOwner && note.access && (
+					<div className="share-banner" role="note">
+						<SharedIcon size={15} />
+						<span>
+							Shared by <strong>{note.access.owner?.email ?? "another Palace user"}</strong> ·{" "}
+							{readOnly ? "View only" : "Can edit"}
+						</span>
+					</div>
+				)}
 
 				<div className="note-path" aria-label="Note location">
-					{folderPath(folders, folderId).map((folder) => (
+					{path.map((folder) => (
 						<span key={folder.id}>
-							<Link href={`/?view=all&folder=${encodeURIComponent(folder.id)}`}>{folder.name}</Link>
+							{isOwner ? (
+								<Link href={`/?view=all&folder=${encodeURIComponent(folder.id)}`}>{folder.name}</Link>
+							) : (
+								folder.name
+							)}
 							<span aria-hidden="true"> / </span>
 						</span>
 					))}
@@ -213,11 +298,26 @@ export function NoteEditor({ noteId }: { noteId: string }) {
 						placeholder="Untitled note"
 						aria-label="Note title"
 						maxLength={200}
+						readOnly={readOnly}
 					/>
-					<div className="editor-meta">
-						<TagEditor tags={draft.tags} onChange={(tags) => update({ tags })} />
-					</div>
-					{preview ? (
+					{isOwner ? (
+						<div className="editor-meta">
+							<TagEditor tags={draft.tags} onChange={(tags) => update({ tags })} />
+						</div>
+					) : (
+						draft.tags.length > 0 && (
+							<div className="editor-meta">
+								<div className="card-tags" aria-label="Tags">
+									{draft.tags.map((tag) => (
+										<span className="card-tag" key={tag}>
+											{tag}
+										</span>
+									))}
+								</div>
+							</div>
+						)
+					)}
+					{preview || readOnly ? (
 						<MarkdownPreview content={draft.contentMarkdown} wikilinks={note.wikilinks} />
 					) : (
 						<LiveMarkdownEditor
@@ -227,6 +327,7 @@ export function NoteEditor({ noteId }: { noteId: string }) {
 							placeholder={"Start with a thought…\n\nWrite in Markdown. Link a note with [[its title]]."}
 							label="Markdown note content"
 							maxLength={100_000}
+							lookupUnsavedLinks={isOwner}
 						/>
 					)}
 				</article>

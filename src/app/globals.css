@@ -1805,10 +1805,21 @@ textarea:focus-visible {
 	border-radius: 20px;
 	text-align: center;
 }
-.workspace-import-symbol { display: block; font-size: 48px; }
-.workspace-import-card h2 { margin: 12px 0; font-size: 24px; }
-.workspace-import-card p { margin: 8px 0; }
-.workspace-import-hint { opacity: .65; font-size: 13px; }
+.workspace-import-symbol {
+	display: block;
+	font-size: 48px;
+}
+.workspace-import-card h2 {
+	margin: 12px 0;
+	font-size: 24px;
+}
+.workspace-import-card p {
+	margin: 8px 0;
+}
+.workspace-import-hint {
+	opacity: 0.65;
+	font-size: 13px;
+}
 .workspace-import-result {
 	position: fixed;
 	bottom: 24px;
@@ -1827,7 +1838,11 @@ textarea:focus-visible {
 	color: var(--text-primary);
 	box-shadow: 0 8px 30px #0002;
 }
-.workspace-import-result button { flex: none; font-size: 22px; cursor: pointer; }
+.workspace-import-result button {
+	flex: none;
+	font-size: 22px;
+	cursor: pointer;
+}
 
 /* Settings: API access */
 .visually-hidden {
@@ -2034,4 +2049,222 @@ textarea:focus-visible {
 	color: var(--accent-hover);
 	background: var(--bg-elevated);
 	font: 0.9em var(--font-code);
+}
+
+/* Sharing: owner indicator, the sidebar "Shared" section, the share dialog and shared notes in the editor. */
+.tree-shared-mark {
+	display: inline-flex;
+	flex: 0 0 auto;
+	margin-left: auto;
+	color: var(--text-muted);
+}
+.nav-link.active .tree-shared-mark {
+	color: var(--accent);
+}
+.sidebar > .shared-tree {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	min-height: 64px;
+	max-height: min(32dvh, 280px);
+	margin-top: 18px;
+}
+.shared-tree > .nav-section {
+	flex-shrink: 0;
+	margin-top: 0;
+}
+.shared-tree > .nav-list {
+	display: block;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+	scrollbar-width: thin;
+}
+.shared-tree > .nav-list > * + * {
+	margin-top: 2px;
+}
+.shared-label {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	line-height: 1.25;
+}
+.shared-name,
+.shared-owner {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.shared-owner {
+	color: var(--text-muted);
+	font-size: 11px;
+	font-weight: 400;
+}
+.shared-folder-button {
+	font-family: inherit;
+}
+.shared-tree .folder-row:has(.shared-owner) .nav-link {
+	min-height: 40px;
+}
+.tree-toggle.open svg {
+	transform: rotate(90deg);
+}
+.share-banner {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	margin-bottom: 14px;
+	padding: 10px 14px;
+	border: 1px solid var(--border-subtle);
+	border-radius: var(--radius-md);
+	color: var(--text-secondary);
+	background: var(--bg-surface);
+	font-size: 13px;
+}
+.share-banner svg {
+	color: var(--accent);
+}
+.share-banner strong {
+	color: var(--text-primary);
+	font-weight: 600;
+}
+.save-status.conflict {
+	color: var(--warning);
+}
+.save-status.conflict .save-dot {
+	background: var(--warning);
+}
+.edit-conflict {
+	display: grid;
+	gap: 10px;
+	border-color: var(--warning);
+	color: var(--text-primary);
+}
+.edit-conflict p {
+	margin: 0;
+}
+.edit-conflict-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+}
+.title-input:read-only {
+	cursor: default;
+}
+.share-dialog {
+	width: min(500px, calc(100vw - 32px));
+}
+.share-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	align-items: end;
+	gap: 8px;
+}
+.share-form .primary-button {
+	min-height: 40px;
+}
+.share-people {
+	display: grid;
+	gap: 6px;
+}
+.share-people .list-section-title {
+	margin: 0;
+}
+.share-people .muted-text {
+	margin: 0;
+}
+.share-list {
+	display: grid;
+	gap: 2px;
+	max-height: min(40dvh, 280px);
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+}
+.share-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 40px;
+	padding: 2px 4px 2px 8px;
+	border-radius: var(--radius-md);
+}
+.share-row:hover {
+	background: var(--bg-elevated);
+}
+.share-person {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	flex-direction: column;
+}
+.share-person-name {
+	overflow: hidden;
+	color: var(--text-primary);
+	font-size: 13px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.share-person-email {
+	overflow: hidden;
+	color: var(--text-secondary);
+	font-size: 13px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.share-permission {
+	height: 32px;
+	padding: 0 8px;
+	border: 1px solid var(--border-subtle);
+	border-radius: var(--radius-sm);
+	color: var(--text-primary);
+	background: var(--bg-app);
+	font-size: 13px;
+}
+.share-permission:focus-visible {
+	border-color: var(--accent);
+}
+.share-remove {
+	font-size: 17px;
+}
+.share-remove:disabled,
+.share-permission:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+@media (max-width: 520px) {
+	.share-form {
+		grid-template-columns: 1fr 1fr;
+	}
+	.share-email {
+		grid-column: 1 / -1;
+	}
+}
+@media (max-height: 700px) {
+	.sidebar > .shared-tree {
+		margin-top: 12px;
+	}
+}
+@media (max-height: 600px) {
+	.sidebar > .shared-tree {
+		margin-top: 4px;
+	}
+	.sidebar .shared-tree .folder-row:has(.shared-owner) .nav-link {
+		min-height: 28px;
+	}
+	.sidebar .shared-owner {
+		display: none;
+	}
+}
+@media (min-width: 701px) {
+	.tree-shared-mark {
+		opacity: 0;
+		transition: opacity 0.15s ease;
+	}
+	.sidebar:is(:hover, .expanded, :has(:focus-visible)) .tree-shared-mark {
+		opacity: 1;
+		transition-delay: 0.08s;
+	}
 }

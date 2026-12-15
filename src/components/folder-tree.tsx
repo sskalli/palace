@@ -4,7 +4,7 @@ import Link from "next/link";
 import { requestOpenNote } from "@/lib/api-client";
 import { useNoteStore } from "@/components/note-store-context";
 import { useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
-import { ChevronIcon, FolderIcon, NotesIcon } from "@/components/icons";
+import { ChevronIcon, FolderIcon, NotesIcon, SharedIcon } from "@/components/icons";
 import { NOTE_DRAG_TYPE, type FolderSummary, type TreeNote } from "@/lib/client-types";
 import { buildFolderTree, folderPath, isSameOrDescendant, type FolderNode } from "@/lib/folder-tree";
 
@@ -31,6 +31,16 @@ interface FolderTreeProps {
 }
 
 const ROOT = "root";
+
+/** Marks items the owner has shared with someone. */
+function SharedMark() {
+	return (
+		<span className="tree-shared-mark" title="Shared">
+			<SharedIcon size={13} />
+			<span className="visually-hidden">(shared)</span>
+		</span>
+	);
+}
 
 export function FolderTree({
 	folders,
@@ -160,6 +170,7 @@ export function FolderTree({
 						<NotesIcon size={depth >= 0 ? 14 : undefined} />
 					</span>
 					<span className="nav-label">{note.title}</span>
+					{note.isShared && <SharedMark />}
 				</Link>
 				<div className="folder-tools">
 					<button
@@ -223,6 +234,7 @@ export function FolderTree({
 							<FolderIcon />
 						</span>
 						<span className="nav-label">{node.name}</span>
+						{node.isShared && <SharedMark />}
 					</Link>
 					<div className="folder-tools">
 						<button
