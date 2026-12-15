@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.0 - 2026-12-15
+
+### Added
+
+- Share a note or a folder with another Palace user from its menu in the sidebar: type their email and choose **Can view** or **Can edit**. The share dialog lists everyone the item is shared with, lets you change their access, and remove them.
+- Folder shares include every subfolder and active note, including ones added later.
+- A **Shared** section under **Folders** shows the folders and notes shared with you, with their owner. Remove an item from it with **Remove from shared**.
+- People with edit access can change the title and body of shared notes and create notes in shared folders (the folder owner owns them).
+- A shared icon marks the notes and folders you have shared.
+- If a note was changed elsewhere since you opened it, the save is refused and the editor offers to reload instead of overwriting the other changes.
+- API: `/api/v1/shares` and `/api/v1/shared` (web app only), `version` and `access` on notes, `expectedVersion` and the `edit_conflict` error on note updates, `isShared` on folders and the note tree. See [docs/api.md](docs/api.md) and [docs/sharing.md](docs/sharing.md).
+
+### Upgrade notes
+
+- Run `npm run db:deploy` to add the `Share` table and the `Note.version` column.
+
 ## 0.7.0 - 2026-12-02
 
 ### Added
