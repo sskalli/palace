@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { enforceAccountQuota } from "@/lib/abuse-controls";
 import { badRequest, conflict, notFound } from "@/lib/api/errors";
 import { ensureNameFree, FOLDER_NAME_CONFLICT, folderWithDescendantIds } from "@/lib/folders";
+import { sharedItemIds } from "@/lib/sharing";
 import type { folderCreateSchema, folderUpdateSchema } from "@/lib/validation";
 
 /** Folder operations shared by the REST API and MCP tools. Every query is scoped by `userId`. */
@@ -14,7 +15,10 @@ export type FolderUpdateInput = z.output<typeof folderUpdateSchema>;
 const FOREIGN_PARENT = "Choose a parent folder belonging to your account.";
 const folderSelect = { id: true, name: true, parentId: true } as const;
 
-/** One page of the user's folders (flat; rebuild the tree from `parentId`), ordered by name. */
+/**
+ * One page of the user's folders (flat; rebuild the tree from `parentId`), ordered by name. `isShared` marks
+ * folders the user has shared directly with someone.
+ */
 export async function listFolders(userId: string, query: { cursor?: string; limit: number }) {
 	if (query.cursor && !(await prisma.folder.count({ where: { id: query.cursor, userId } }))) {
 		throw badRequest("Invalid cursor for the folder list.");
@@ -27,7 +31,11 @@ export async function listFolders(userId: string, query: { cursor?: string; limi
 		select: { ...folderSelect, _count: { select: { notes: { where: { archivedAt: null } } } } },
 	});
 	const page = rows.slice(0, query.limit);
-	return { folders: page, nextCursor: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null };
+	const shared = await sharedItemIds(userId, { folderIds: page.map((folder) => folder.id) });
+	return {
+		folders: page.map((folder) => ({ ...folder, isShared: shared.has(folder.id) })),
+		nextCursor: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,
+	};
 }
 
 async function findOwnedFolder(userId: string, id: string) {

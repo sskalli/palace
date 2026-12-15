@@ -33,8 +33,14 @@ Treat tokens like passwords: keep them out of URLs, logs, shell history and shar
 | `write` | Create and update notes and folders, move, rename, tag, pin, archive and unarchive. Always includes `read`. |
 
 Some operations are **session-only**: they reject every token, whatever its scopes, with `403 forbidden`. These are
-permanent note deletion, folder deletion, Markdown export and import, and token management. There is no hard delete
-through tokens or MCP; use archive instead.
+permanent note deletion, folder deletion, Markdown export and import, token management and sharing. There is no hard
+delete through tokens or MCP; use archive instead.
+
+### Sharing
+
+Notes and folders shared with you by other users are reachable **only from the web app's browser session**
+(rules and full contract: [sharing.md](sharing.md)). Tokens and MCP stay strictly scoped to the token owner's own
+data: a note shared with the token's owner is a `404` like any other foreign note.
 
 ## Errors
 
@@ -60,6 +66,7 @@ Every error has the same JSON body and `Cache-Control: no-store`:
 | 403    | `insufficient_scope`     | Token lacks the scope (`WWW-Authenticate` names it)                        |
 | 404    | `not_found`              | Missing **or another user's** resource                                     |
 | 409    | `conflict`               | Duplicate sibling folder name, or the token limit was reached              |
+| 409    | `edit_conflict`          | `expectedVersion` is stale: the note changed since; nothing was written    |
 | 413    | `payload_too_large`      | Body over 1 MB (2 MB for import)                                           |
 | 415    | `unsupported_media_type` | Bodies must be `Content-Type: application/json`                            |
 | 409    | `quota_exceeded`         | The account reached its note (5,000) or folder (1,000) limit               |
@@ -78,31 +85,42 @@ Every error has the same JSON body and `Cache-Control: no-store`:
 
 ## Endpoints
 
-| Method and path                       | Scope   | Input                                                                                    | Result                                                                       |
-| ------------------------------------- | ------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `GET /api/v1/notes`                   | read    | `view=all\|pinned\|archived`, `folderId`, `tag`, `limit` (1–100, default 50), `cursor`   | `{ notes: NoteSummary[], nextCursor }`, most recently updated first          |
-| `POST /api/v1/notes`                  | write   | `id?` (UUID), `title?` (≤200), `contentMarkdown?` (≤100,000), `folderId?`, `tags?` (≤30) | Note (`201`, or `200` on idempotent replay)                                  |
-| `GET /api/v1/notes/{id}`              | read    | –                                                                                        | Note with `contentMarkdown`, `folder`, `tags`                                |
-| `PATCH /api/v1/notes/{id}`            | write   | any of `title`, `contentMarkdown`, `folderId`, `tags`, `isPinned`, `archived`            | `{ id, updatedAt }` plus `tags`, `wikilinks` or `archivedAt` if they changed |
-| `POST /api/v1/notes/{id}/archive`     | write   | –                                                                                        | `{ id, updatedAt, archivedAt }`                                              |
-| `POST /api/v1/notes/{id}/unarchive`   | write   | –                                                                                        | `{ id, updatedAt, archivedAt: null }`                                        |
-| `GET /api/v1/notes/{id}/references`   | read    | –                                                                                        | `{ wikilinks, backlinks, backlinksLimited }`                                 |
-| `GET /api/v1/notes/tree`              | read    | `limit` (1–2000, default 500), `cursor`                                                  | `{ notes: [{ id, title, folderId, isPinned }], nextCursor }`, by title       |
-| `DELETE /api/v1/notes/{id}/permanent` | session | –                                                                                        | `{ deleted: true }`; the note must be archived                               |
-| `GET /api/v1/folders`                 | read    | `limit` (1–1000, default 500), `cursor`                                                  | `{ folders: [{ id, name, parentId, _count: { notes } }], nextCursor }`       |
-| `POST /api/v1/folders`                | write   | `name` (1–80), `parentId?`, `id?` (UUID)                                                 | Folder (`201`/`200`)                                                         |
-| `PATCH /api/v1/folders/{id}`          | write   | `name?`, `parentId?` (rename and/or move; cycles rejected)                               | `{ id, name, parentId }`                                                     |
-| `DELETE /api/v1/folders/{id}`         | session | –                                                                                        | Deletes the folder and its subfolders; their notes become unfiled            |
-| `GET /api/v1/tags`                    | read    | `limit` (1–1000, default 500), `cursor`                                                  | `{ tags: [{ id, name, normalizedName, noteCount }], nextCursor }`            |
-| `GET /api/v1/search`                  | read    | `q` (≤200), `limit` (1–50, default 30), `cursor`                                         | `{ results: [{ id, title, preview, folder, tags, updatedAt }], nextCursor }` |
-| `GET /api/v1/export/markdown`         | session | `noteId` **or** `folderId`, or neither for the whole workspace                           | `.md` file or `.zip` download                                                |
-| `POST /api/v1/import/markdown`        | session | `{ folderId?, files: [{ path, content }] }`                                              | Import summary                                                               |
-| `GET /api/v1/tokens`                  | session | –                                                                                        | `{ tokens: TokenMetadata[] }` (never the secret)                             |
-| `POST /api/v1/tokens`                 | session | `{ name, scopes: ["read"] \| ["read","write"], expiresInDays: 1–365 \| null }`           | Token metadata plus `token` (the secret, shown only this once)               |
-| `DELETE /api/v1/tokens/{id}`          | session | –                                                                                        | Revoked token metadata                                                       |
-| `POST /api/v1/mcp`                    | read    | MCP JSON-RPC                                                                             | See below                                                                    |
+| Method and path                       | Scope   | Input                                                                                             | Result                                                                                |
+| ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /api/v1/notes`                   | read    | `view=all\|pinned\|archived`, `folderId`, `tag`, `limit` (1–100, default 50), `cursor`            | `{ notes: NoteSummary[], nextCursor }`, most recently updated first                   |
+| `POST /api/v1/notes`                  | write   | `id?` (UUID), `title?` (≤200), `contentMarkdown?` (≤100,000), `folderId?`, `tags?` (≤30)          | Note (`201`, or `200` on idempotent replay)                                           |
+| `GET /api/v1/notes/{id}`              | read    | –                                                                                                 | Note with `contentMarkdown`, `folder`, `tags`, `version`, `access`                    |
+| `PATCH /api/v1/notes/{id}`            | write   | any of `title`, `contentMarkdown`, `folderId`, `tags`, `isPinned`, `archived`; `expectedVersion?` | `{ id, updatedAt, version }` plus `tags`, `wikilinks` or `archivedAt` if they changed |
+| `POST /api/v1/notes/{id}/archive`     | write   | –                                                                                                 | `{ id, updatedAt, archivedAt }`                                                       |
+| `POST /api/v1/notes/{id}/unarchive`   | write   | –                                                                                                 | `{ id, updatedAt, archivedAt: null }`                                                 |
+| `GET /api/v1/notes/{id}/references`   | read    | –                                                                                                 | `{ wikilinks, backlinks, backlinksLimited }`                                          |
+| `GET /api/v1/notes/tree`              | read    | `limit` (1–2000, default 500), `cursor`                                                           | `{ notes: [{ id, title, folderId, isPinned, isShared }], nextCursor }`, by title      |
+| `DELETE /api/v1/notes/{id}/permanent` | session | –                                                                                                 | `{ deleted: true }`; the note must be archived                                        |
+| `GET /api/v1/folders`                 | read    | `limit` (1–1000, default 500), `cursor`                                                           | `{ folders: [{ id, name, parentId, _count: { notes }, isShared }], nextCursor }`      |
+| `POST /api/v1/folders`                | write   | `name` (1–80), `parentId?`, `id?` (UUID)                                                          | Folder (`201`/`200`)                                                                  |
+| `PATCH /api/v1/folders/{id}`          | write   | `name?`, `parentId?` (rename and/or move; cycles rejected)                                        | `{ id, name, parentId }`                                                              |
+| `DELETE /api/v1/folders/{id}`         | session | –                                                                                                 | Deletes the folder and its subfolders; their notes become unfiled                     |
+| `GET /api/v1/tags`                    | read    | `limit` (1–1000, default 500), `cursor`                                                           | `{ tags: [{ id, name, normalizedName, noteCount }], nextCursor }`                     |
+| `GET /api/v1/search`                  | read    | `q` (≤200), `limit` (1–50, default 30), `cursor`                                                  | `{ results: [{ id, title, preview, folder, tags, updatedAt }], nextCursor }`          |
+| `GET /api/v1/export/markdown`         | session | `noteId` **or** `folderId`, or neither for the whole workspace                                    | `.md` file or `.zip` download                                                         |
+| `POST /api/v1/import/markdown`        | session | `{ folderId?, files: [{ path, content }] }`                                                       | Import summary                                                                        |
+| `GET /api/v1/tokens`                  | session | –                                                                                                 | `{ tokens: TokenMetadata[] }` (never the secret)                                      |
+| `POST /api/v1/tokens`                 | session | `{ name, scopes: ["read"] \| ["read","write"], expiresInDays: 1–365 \| null }`                    | Token metadata plus `token` (the secret, shown only this once)                        |
+| `DELETE /api/v1/tokens/{id}`          | session | –                                                                                                 | Revoked token metadata                                                                |
+| `GET /api/v1/shares`                  | session | `noteId` **or** `folderId` (an item you own)                                                      | `{ shares: [{ id, permission, createdAt, recipient: { id, email, name } }] }`         |
+| `POST /api/v1/shares`                 | session | `{ noteId? \| folderId?, email, permission: "view" \| "edit" }`                                   | `{ share }` (`201`, or `200` when it updated an existing share's permission)          |
+| `PATCH /api/v1/shares/{id}`           | session | `{ permission: "view" \| "edit" }` (owner only)                                                   | `{ share }`                                                                           |
+| `DELETE /api/v1/shares/{id}`          | session | – (the owner revokes, or the recipient removes it)                                                | `{ deleted: true }`                                                                   |
+| `GET /api/v1/shared`                  | session | –                                                                                                 | `{ roots, folders, notes }`: everything shared with you, see sharing.md               |
+| `POST /api/v1/mcp`                    | read    | MCP JSON-RPC                                                                                      | See below                                                                             |
 
 Tags are created implicitly by setting a note's `tags`. Tag matching is case-insensitive.
+
+Note responses include `version`, which increments on every save of `title` or `contentMarkdown`, and
+`access: { role: "owner" | "edit" | "view", owner: { id, email, name } }` (always `owner` for tokens). Send
+`expectedVersion` with a `PATCH` to make the save conditional: if the note has changed since, the response is
+`409 edit_conflict` and nothing is written. `isShared` on folders and tree notes is `true` when you have shared that
+exact item with someone.
 
 ### Examples
 
@@ -170,7 +188,8 @@ Use a read-only token if the agent only needs to look things up.
 
 Every REST route and the MCP endpoint share fixed one-minute budgets, enforced in `authorize()`
 (`src/lib/api/auth.ts`): 300 requests per account (sessions and tokens together), 120 per token, and 600 per client
-IP. Full-workspace or folder ZIP exports have an extra budget of 10 per 10 minutes. Exhausted budgets return `429`
+IP. Full-workspace or folder ZIP exports have an extra budget of 10 per 10 minutes, and `POST /shares`
+(which looks accounts up by email) 30 per 10 minutes. Exhausted budgets return `429`
 with `Retry-After`. Budgets live in `RATE_LIMITS` in `src/lib/rate-limit.ts`.
 
 ## Development

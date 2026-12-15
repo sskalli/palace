@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useNoteStore } from "@/components/note-store-context";
 import { signOut } from "next-auth/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
 	ArchiveIcon,
 	CodeIcon,
@@ -19,18 +19,23 @@ import { ContextMenu } from "@/components/context-menu";
 import { FolderDialogs, type FolderDialog } from "@/components/folder-dialogs";
 import { FolderTree } from "@/components/folder-tree";
 import { Modal } from "@/components/modal";
+import { ShareDialog, type ShareTarget } from "@/components/share-dialog";
+import { SharedTree } from "@/components/shared-tree";
 import packageInfo from "../../package.json";
 const { version } = packageInfo;
 import { api, errorText } from "@/lib/api-client";
 import { downloadMarkdownExport } from "@/lib/download-export";
 import { descendantIds, isSameOrDescendant } from "@/lib/folder-tree";
-import type { FolderSummary, TagSummary, TreeNote } from "@/lib/client-types";
+import type { FolderSummary, SharedWithMe, TagSummary, TreeNote } from "@/lib/client-types";
 
 interface SidebarProps {
 	email: string;
 	folders: FolderSummary[];
 	tags: TagSummary[];
 	treeNotes: TreeNote[];
+	/** What other people shared with the user, and the error from loading it. */
+	shared: SharedWithMe;
+	sharedError: string;
 	drawerOpen: boolean;
 	creatingNote: boolean;
 	onCloseDrawer: () => void;
@@ -60,6 +65,8 @@ export function Sidebar({
 	folders,
 	tags,
 	treeNotes,
+	shared,
+	sharedError,
 	drawerOpen,
 	creatingNote,
 	onCloseDrawer,
@@ -81,6 +88,8 @@ export function Sidebar({
 	const [deleteError, setDeleteError] = useState("");
 	const [dragging, setDragging] = useState(false);
 	const [dialog, setDialog] = useState<FolderDialog | null>(null);
+	const [sharing, setSharing] = useState<ShareTarget | null>(null);
+	const [sharedMenuOpen, setSharedMenuOpen] = useState(false);
 	const [downloading, setDownloading] = useState(false);
 	const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({});
 	const setOpen = (id: string, open: boolean) => setOpenOverrides((current) => ({ ...current, [id]: open }));
@@ -103,6 +112,19 @@ export function Sidebar({
 	const folderId = searchParams.get("folder");
 	const tag = searchParams.get("tag");
 	const onNotesPage = pathname === "/";
+	const activeNoteId = pathname.startsWith("/notes/") ? pathname.slice("/notes/".length) : null;
+
+	const onSharedChange = useCallback(
+		(isShared: boolean) => {
+			if (!sharing) return;
+			if (sharing.kind === "note") onTreeNotePatched(sharing.id, { isShared });
+			else {
+				const folder = folders.find((row) => row.id === sharing.id);
+				if (folder && Boolean(folder.isShared) !== isShared) onFolderPatched({ ...folder, isShared });
+			}
+		},
+		[sharing, folders, onTreeNotePatched, onFolderPatched],
+	);
 
 	async function download(selector = "", noteIds: string[] | null = null, folderIds?: ReadonlySet<string>) {
 		if (downloading) return;
@@ -191,11 +213,11 @@ export function Sidebar({
 	return (
 		<>
 			<aside
-				className={`sidebar${drawerOpen ? " open" : ""}${menu || noteMenu || dragging ? " expanded" : ""}`}
+				className={`sidebar${drawerOpen ? " open" : ""}${menu || noteMenu || sharedMenuOpen || dragging ? " expanded" : ""}`}
 				aria-label="Main navigation"
 				onScrollCapture={(event) => {
 					// The menu uses a captured viewport position, which becomes stale when its row scrolls.
-					if (event.target instanceof Element && event.target.closest(".folder-tree")) {
+					if (event.target instanceof Element && event.target.closest(".folder-tree, .shared-tree")) {
 						setMenu(null);
 						setNoteMenu(null);
 					}
@@ -250,7 +272,7 @@ export function Sidebar({
 					folders={folders}
 					notes={treeNotes}
 					activeFolderId={onNotesPage ? folderId : null}
-					activeNoteId={pathname.startsWith("/notes/") ? pathname.slice("/notes/".length) : null}
+					activeNoteId={activeNoteId}
 					menuFolderId={menu?.folder.id ?? null}
 					onOpenMenu={(folder, anchor) => setMenu({ folder, anchor })}
 					menuNoteId={noteMenu?.note.id ?? null}
@@ -286,6 +308,15 @@ export function Sidebar({
 							</div>
 						</div>
 					}
+				/>
+
+				<SharedTree
+					shared={shared}
+					error={sharedError}
+					activeNoteId={activeNoteId}
+					onError={onError}
+					onCloseDrawer={onCloseDrawer}
+					onMenuOpenChange={setSharedMenuOpen}
 				/>
 
 				<div className="nav-section nav-section-tags">
@@ -355,6 +386,16 @@ export function Sidebar({
 							},
 						},
 						{ label: "Rename", onSelect: () => setDialog({ kind: "rename", folder: menu.folder }) },
+						// A folder still being created cannot be shared yet.
+						...(menu.folder.pending
+							? []
+							: [
+									{
+										label: "Share",
+										onSelect: () =>
+											setSharing({ kind: "folder", id: menu.folder.id, name: menu.folder.name }),
+									},
+								]),
 						{
 							label: "Download folder",
 							onSelect: () => {
@@ -380,6 +421,19 @@ export function Sidebar({
 					anchor={noteMenu.anchor}
 					onClose={() => setNoteMenu(null)}
 					items={[
+						...(noteMenu.note.pending
+							? []
+							: [
+									{
+										label: "Share",
+										onSelect: () =>
+											setSharing({
+												kind: "note",
+												id: noteMenu.note.id,
+												name: noteMenu.note.title.trim() || "Untitled note",
+											}),
+									},
+								]),
 						{
 							label: "Download Markdown",
 							onSelect: () =>
@@ -415,6 +469,14 @@ export function Sidebar({
 						setNoteToDelete(null);
 						setDeleteError("");
 					}}
+				/>
+			)}
+			{sharing && (
+				<ShareDialog
+					key={`${sharing.kind}:${sharing.id}`}
+					target={sharing}
+					onClose={() => setSharing(null)}
+					onSharedChange={onSharedChange}
 				/>
 			)}
 			<FolderDialogs

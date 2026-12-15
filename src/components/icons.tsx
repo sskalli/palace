@@ -133,3 +133,10 @@ export const CodeIcon = (props: IconProps) => (
 		<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />
 	</Svg>
 );
+
+export const SharedIcon = (props: IconProps) => (
+	<Svg {...props}>
+		<circle cx="9" cy="8" r="3.2" />
+		<path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14a5 5 0 0 1 3 5" />
+	</Svg>
+);

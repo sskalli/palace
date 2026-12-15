@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiAll, errorText } from "@/lib/api-client";
-import type { FolderSummary, NoteDetail, TagSummary, TreeNote } from "@/lib/client-types";
+import { isOwnNote, type FolderSummary, type NoteDetail, type TagSummary, type TreeNote } from "@/lib/client-types";
 import type { NoteDraft } from "@/lib/note-store";
 
 /** Merge local changes made while a navigation snapshot was loading. */
@@ -102,6 +102,8 @@ export function useNavigation(onError: (message: string) => void) {
 			const { note, fields } = (
 				event as CustomEvent<{ note: NoteDetail; fields: Partial<NoteDraft> & { created?: boolean } }>
 			).detail;
+			// Notes shared with the user live in the "Shared" section only.
+			if (!isOwnNote(note)) return;
 			if (fields.created) adjustFolderCount(note.folderId, 1);
 			if (fields.archived !== undefined) {
 				adjustFolderCount(note.folderId, fields.archived ? -1 : 1);

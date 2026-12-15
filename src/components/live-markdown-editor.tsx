@@ -46,6 +46,11 @@ interface LiveMarkdownEditorProps {
 	placeholder: string;
 	maxLength: number;
 	label: string;
+	/**
+	 * Look up wikilinks typed since the last save by title. Off for notes shared with the user: their links
+	 * resolve against the owner's notes, which the user's own search cannot see.
+	 */
+	lookupUnsavedLinks?: boolean;
 }
 
 export function LiveMarkdownEditor({
@@ -55,6 +60,7 @@ export function LiveMarkdownEditor({
 	placeholder,
 	maxLength,
 	label,
+	lookupUnsavedLinks = true,
 }: LiveMarkdownEditorProps) {
 	const host = useRef<HTMLDivElement>(null);
 	const viewRef = useRef<EditorView | null>(null);
@@ -82,7 +88,7 @@ export function LiveMarkdownEditor({
 				const known = wikilinks.find((l) => l.rawTargetTitle === target.title)?.targetNoteId;
 				if (known) openNote(known);
 				// Links typed since the last save are not resolved yet: look the title up.
-				else
+				else if (lookupUnsavedLinks)
 					void findNoteIdByTitle(target.title).then((id) => {
 						if (id) openNote(id);
 					});

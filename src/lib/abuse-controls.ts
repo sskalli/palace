@@ -80,6 +80,11 @@ export async function enforceExportRateLimit(userId: string): Promise<void> {
 	await consumeAll([["export", `user:${userId}`]]);
 }
 
+/** Budget for sharing, which looks accounts up by email: bounds probing which addresses have an account. */
+export async function enforceShareLookupRateLimit(userId: string): Promise<void> {
+	await consumeAll([["shareLookup", `user:${userId}`]]);
+}
+
 /** Generous for personal use; they bound how much storage one (possibly scripted) account can claim. */
 export const ACCOUNT_LIMITS = { note: 5000, folder: 1000 } as const;
 
