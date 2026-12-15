@@ -9,6 +9,7 @@ export type ApiErrorCode =
 	| "insufficient_scope"
 	| "not_found"
 	| "conflict"
+	| "edit_conflict"
 	| "payload_too_large"
 	| "unsupported_media_type"
 	| "quota_exceeded"
@@ -43,6 +44,9 @@ export const badRequest = (message: string, details?: ApiErrorDetail[]) =>
 export const notFound = (message: string) => new ApiError(404, "not_found", message);
 export const conflict = (message: string) => new ApiError(409, "conflict", message);
 export const forbidden = (message: string) => new ApiError(403, "forbidden", message);
+/** The note changed since the caller's `expectedVersion`; nothing was written. */
+export const editConflict = () =>
+	new ApiError(409, "edit_conflict", "This note was changed elsewhere. Reload it before saving again.");
 
 const codeByStatus: Record<number, ApiErrorCode> = {
 	400: "invalid_request",

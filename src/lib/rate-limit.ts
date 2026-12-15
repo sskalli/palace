@@ -66,6 +66,8 @@ export const RATE_LIMITS = {
 	apiIp: { limit: 600, windowSeconds: 60 },
 	/** Markdown exports, per account, in addition to `api`. */
 	export: { limit: 10, windowSeconds: 10 * 60 },
+	/** Share requests (each looks up a recipient by email), per account, in addition to `api`. */
+	shareLookup: { limit: 30, windowSeconds: 10 * 60 },
 	/** All password attempts from one IP (or /64). */
 	loginIp: { limit: 30, windowSeconds: 15 * 60 },
 	/** Failed password attempts from one IP: a challenge is required once `limit` is reached. */
