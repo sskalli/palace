@@ -8,6 +8,37 @@ export function apiErrorMessage(payload: unknown): string | null {
 	return null;
 }
 
+/** The machine-readable code from the API error format, if any. */
+export function apiErrorCode(payload: unknown): string | null {
+	if (typeof payload !== "object" || payload === null || !("error" in payload)) return null;
+	const error = payload.error;
+	if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string")
+		return error.code;
+	return null;
+}
+
+/** A failed API call; `message` is the server message (or the caller's fallback). */
+export class ApiError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+		readonly code: string | null,
+	) {
+		super(message);
+		this.name = "ApiError";
+	}
+}
+
+/** True when a save was rejected because the note changed since it was loaded (`409 edit_conflict`). */
+export function isEditConflict(cause: unknown): boolean {
+	return (
+		typeof cause === "object" &&
+		cause !== null &&
+		"code" in cause &&
+		(cause as { code: unknown }).code === "edit_conflict"
+	);
+}
+
 /** Calls the app's JSON API. Throws an Error carrying the server message (or `fallback`) on failure. */
 export async function api<T = unknown>(
 	url: string,
@@ -20,7 +51,7 @@ export async function api<T = unknown>(
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
 	const payload: unknown = await response.json().catch(() => null);
-	if (!response.ok) throw new Error(apiErrorMessage(payload) ?? fallback);
+	if (!response.ok) throw new ApiError(apiErrorMessage(payload) ?? fallback, response.status, apiErrorCode(payload));
 	return payload as T;
 }
 
@@ -47,6 +78,11 @@ export function errorText(cause: unknown, fallback: string): string {
 /** Tells the sidebar to reload folders and tags. */
 export function notifyNavigationChanged(): void {
 	window.dispatchEvent(new CustomEvent("palace:navigation-changed"));
+}
+
+/** Tells the sidebar to reload the "Shared" section. */
+export function notifySharedChanged(): void {
+	window.dispatchEvent(new CustomEvent("palace:shared-changed"));
 }
 
 /** Asks the app shell to create a note. */

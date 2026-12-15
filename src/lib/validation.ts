@@ -37,9 +37,15 @@ export const noteUpdateSchema = z
 		tags: z.array(z.string().trim().min(1).max(50)).max(30).optional(),
 		isPinned: z.boolean().optional(),
 		archived: z.boolean().optional(),
+		/** Optimistic concurrency: reject the save with `edit_conflict` unless the note is still at this version. */
+		expectedVersion: z.number().int().min(1).max(2_147_483_647).optional(),
 	})
 	.strict()
-	.refine((value) => Object.values(value).some((field) => field !== undefined), "At least one field is required");
+	.refine(
+		({ expectedVersion: _expectedVersion, ...fields }) =>
+			Object.values(fields).some((field) => field !== undefined),
+		"At least one field is required",
+	);
 
 export const folderCreateSchema = z
 	.object({
@@ -144,3 +150,28 @@ export const tokenCreateSchema = z
 	})
 	.strict();
 export type TokenCreateInput = z.infer<typeof tokenCreateSchema>;
+
+export const SHARE_PERMISSIONS = ["view", "edit"] as const;
+export type SharePermissionName = (typeof SHARE_PERMISSIONS)[number];
+
+const exactlyOneTarget = (value: { noteId?: string; folderId?: string }) =>
+	(value.noteId === undefined) !== (value.folderId === undefined);
+const SHARE_TARGET_MESSAGE = "Choose exactly one of noteId or folderId.";
+
+export const shareListQuerySchema = z
+	.object({ noteId: recordIdSchema.optional(), folderId: recordIdSchema.optional() })
+	.strict()
+	.refine(exactlyOneTarget, SHARE_TARGET_MESSAGE);
+
+export const shareCreateSchema = z
+	.object({
+		noteId: recordIdSchema.optional(),
+		folderId: recordIdSchema.optional(),
+		email: z.string().trim().email().max(254),
+		permission: z.enum(SHARE_PERMISSIONS),
+	})
+	.strict()
+	.refine(exactlyOneTarget, SHARE_TARGET_MESSAGE);
+export type ShareCreateInput = z.infer<typeof shareCreateSchema>;
+
+export const shareUpdateSchema = z.object({ permission: z.enum(SHARE_PERMISSIONS) }).strict();

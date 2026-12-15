@@ -9,32 +9,35 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String?
-  passwordHash String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  folders      Folder[]
-  notes        Note[]
-  tags         Tag[]
-  apiTokens    ApiToken[]
+  id             String     @id @default(cuid())
+  email          String     @unique
+  name           String?
+  passwordHash   String
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  folders        Folder[]
+  notes          Note[]
+  tags           Tag[]
+  apiTokens      ApiToken[]
+  sharesOwned    Share[]    @relation("ShareOwner")
+  sharesReceived Share[]    @relation("ShareRecipient")
 }
 
 model Folder {
-  id        String     @id @default(cuid())
+  id        String   @id @default(cuid())
   userId    String
   name      String
   parentId  String?
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  parent    Folder?    @relation("FolderTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children  Folder[]   @relation("FolderTree")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent    Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  Folder[] @relation("FolderTree")
   notes     Note[]
+  shares    Share[]
 
-  @@index([userId, parentId])
   @@unique([userId, parentId, name])
+  @@index([userId, parentId])
 }
 
 model Note {
@@ -46,6 +49,8 @@ model Note {
   preview         String     @default("")
   isPinned        Boolean    @default(false)
   archivedAt      DateTime?
+  /// Incremented whenever the title or body is saved; optimistic concurrency for `expectedVersion`.
+  version         Int        @default(1)
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
   user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -53,6 +58,7 @@ model Note {
   noteTags        NoteTag[]
   outgoingLinks   NoteLink[] @relation("SourceLinks")
   incomingLinks   NoteLink[] @relation("TargetLinks")
+  shares          Share[]
 
   @@index([userId, updatedAt])
   @@index([userId, archivedAt])
@@ -62,12 +68,12 @@ model Note {
 }
 
 model Tag {
-  id             String     @id @default(cuid())
+  id             String    @id @default(cuid())
   userId         String
   name           String
   normalizedName String
-  createdAt      DateTime   @default(now())
-  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   noteTags       NoteTag[]
 
   @@unique([userId, normalizedName])
@@ -95,6 +101,33 @@ model NoteLink {
 
   @@unique([sourceNoteId, rawTargetTitle])
   @@index([targetNoteId])
+}
+
+enum SharePermission {
+  VIEW
+  EDIT
+}
+
+/// A note or folder shared by its owner with another user. Exactly one of `noteId` / `folderId` is set (DB CHECK
+/// constraint). Folder shares cover the folder's whole subtree, live. See docs/sharing.md.
+model Share {
+  id          String          @id @default(cuid())
+  ownerId     String
+  recipientId String
+  noteId      String?
+  folderId    String?
+  permission  SharePermission
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  owner       User            @relation("ShareOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  recipient   User            @relation("ShareRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  note        Note?           @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  folder      Folder?         @relation(fields: [folderId], references: [id], onDelete: Cascade)
+
+  @@unique([noteId, recipientId])
+  @@unique([folderId, recipientId])
+  @@index([recipientId])
+  @@index([ownerId])
 }
 
 /// Personal access token for the public API and MCP server. Only the SHA-256 hash of the secret is stored.

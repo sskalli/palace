@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NoteStore } from "./note-store";
+import { EDIT_CONFLICT_MESSAGE, NoteStore } from "./note-store";
+import { ApiError } from "./api-client";
 import type { NoteDetail } from "./client-types";
 
 const note = (id = "a"): NoteDetail => ({
@@ -224,4 +225,157 @@ it("patches cached list previews, ordering, and filter membership without anothe
 	expect(store.getList<{ notes: Array<{ id: string }> }>("/api/v1/notes?view=pinned")?.notes[0].id).toBe("a");
 	expect(request.mock.calls.filter(([url]) => url.includes("?"))).toHaveLength(2);
 	store.dispose();
+});
+
+describe("optimistic concurrency", () => {
+	const conflict = () => new ApiError("This note was changed elsewhere.", 409, "edit_conflict");
+	const versioned = (version: number, extra: Partial<NoteDetail> = {}): NoteDetail => ({
+		...note(),
+		version,
+		...extra,
+	});
+
+	it("sends expectedVersion with title/body saves and advances it from each response", async () => {
+		const first = deferred<Partial<NoteDetail>>();
+		const request = vi
+			.fn()
+			.mockImplementationOnce(() => first.promise)
+			.mockResolvedValue({ updatedAt: "saved", version: 5 });
+		const store = new NoteStore("user", request as never);
+		store.seed(versioned(3));
+		store.update("a", { title: "First" });
+		const saving = store.flush("a");
+		// Typed while the first save is in flight: must be based on the version that save returns.
+		store.update("a", { contentMarkdown: "Second" });
+		first.resolve({ updatedAt: "saved", version: 4 });
+		await saving;
+		expect(request.mock.calls[0][1].body).toEqual({ title: "First", expectedVersion: 3 });
+		expect(request.mock.calls[1][1].body).toEqual({ contentMarkdown: "Second", expectedVersion: 4 });
+		expect(store.get("a")?.note.version).toBe(5);
+		expect(store.get("a")?.saveState).toBe("saved");
+		store.dispose();
+	});
+
+	it("does not guard metadata-only saves", async () => {
+		const request = vi.fn().mockResolvedValue({ updatedAt: "saved" });
+		const store = new NoteStore("user", request as never);
+		store.seed(versioned(2));
+		store.update("a", { isPinned: true });
+		await store.flush("a");
+		expect(request.mock.calls[0][1].body).toEqual({ isPinned: true });
+		expect(store.get("a")?.note.version).toBe(2);
+		store.dispose();
+	});
+
+	it("uses the version of a just-created note for edits typed during creation", async () => {
+		const creation = deferred<NoteDetail>();
+		const request = vi
+			.fn()
+			.mockImplementationOnce(() => creation.promise)
+			.mockResolvedValue({ updatedAt: "saved", version: 2 });
+		const store = new NoteStore("user", request as never);
+		const id = store.create(null);
+		store.update(id, { title: "Typed during creation" });
+		creation.resolve({ ...note(id), title: "", contentMarkdown: "", version: 1 });
+		await store.flush(id);
+		expect(request.mock.calls[1][1].body).toEqual({ title: "Typed during creation", expectedVersion: 1 });
+		expect(store.get(id)?.note.version).toBe(2);
+		store.dispose();
+	});
+
+	it("enters a conflict state on edit_conflict, keeps the draft and stops autosaving", async () => {
+		vi.useFakeTimers();
+		const request = vi.fn().mockRejectedValueOnce(conflict()).mockResolvedValue({ updatedAt: "saved" });
+		const store = new NoteStore("user", request as never);
+		store.seed(versioned(1));
+		store.update("a", { contentMarkdown: "Mine" });
+		await vi.advanceTimersByTimeAsync(800);
+		expect(store.get("a")?.saveState).toBe("conflict");
+		expect(store.get("a")?.error).toBe(EDIT_CONFLICT_MESSAGE);
+		store.update("a", { contentMarkdown: "Mine, continued" });
+		await vi.advanceTimersByTimeAsync(5000);
+		await store.flush("a");
+		await store.flushAll();
+		expect(request).toHaveBeenCalledTimes(1);
+		expect(store.get("a")?.saveState).toBe("conflict");
+		expect(store.get("a")?.draft.contentMarkdown).toBe("Mine, continued");
+		// Background refreshes must not silently replace the draft either.
+		await store.load("a", true);
+		expect(request).toHaveBeenCalledTimes(1);
+		store.dispose();
+	});
+
+	it("reloads the latest version, discarding the draft and leaving the conflict state", async () => {
+		const changed = vi.fn();
+		const request = vi
+			.fn()
+			.mockRejectedValueOnce(conflict())
+			.mockImplementation(async (url: string) =>
+				url.endsWith("/references")
+					? { wikilinks: [], backlinks: [] }
+					: versioned(7, { contentMarkdown: "Theirs" }),
+			);
+		const store = new NoteStore("user", request as never, changed);
+		store.seed(versioned(6));
+		store.update("a", { contentMarkdown: "Mine" });
+		await store.flush("a");
+		expect(store.get("a")?.saveState).toBe("conflict");
+		await store.reload("a");
+		expect(store.get("a")).toMatchObject({ saveState: "saved", error: "" });
+		expect(store.get("a")?.draft.contentMarkdown).toBe("Theirs");
+		expect(store.get("a")?.note.version).toBe(7);
+		expect(store.hasPending()).toBe(false);
+		expect(changed).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), expect.anything());
+		// Autosave resumes, based on the reloaded version.
+		request.mockResolvedValueOnce({ updatedAt: "saved", version: 8 });
+		store.update("a", { contentMarkdown: "Theirs and mine" });
+		await store.flush("a");
+		expect(request).toHaveBeenLastCalledWith("/api/v1/notes/a", {
+			method: "PATCH",
+			body: { contentMarkdown: "Theirs and mine", expectedVersion: 7 },
+		});
+		store.dispose();
+	});
+
+	it("treats other save errors as retryable failures", async () => {
+		const request = vi.fn().mockRejectedValueOnce(new ApiError("Forbidden", 403, "forbidden"));
+		const store = new NoteStore("user", request as never);
+		store.seed(versioned(1));
+		store.update("a", { title: "x" });
+		await store.flush("a");
+		expect(store.get("a")?.saveState).toBe("failed");
+		store.dispose();
+	});
+});
+
+describe("notes shared with the user", () => {
+	const owner = { id: "owner", email: "owner@example.com", name: null };
+
+	it("ignores edits to view-only notes", () => {
+		const request = vi.fn();
+		const store = new NoteStore("user", request as never);
+		store.seed({ ...note(), version: 1, access: { role: "view", owner } });
+		store.update("a", { title: "Nope" });
+		expect(store.get("a")?.draft.title).toBe("Title");
+		expect(store.get("a")?.saveState).toBe("saved");
+		expect(request).not.toHaveBeenCalled();
+		store.dispose();
+	});
+
+	it("saves editable shared notes without adding them to the user's cached lists", async () => {
+		const request = vi.fn(async (url: string) =>
+			url.includes("?") ? { notes: [], nextCursor: null } : { updatedAt: "saved", version: 2 },
+		);
+		const store = new NoteStore("user", request as never);
+		await store.loadList("/api/v1/notes?view=all");
+		store.seed({ ...note(), version: 1, access: { role: "edit", owner } });
+		store.update("a", { contentMarkdown: "Shared edit" });
+		await store.flush("a");
+		expect(request).toHaveBeenLastCalledWith("/api/v1/notes/a", {
+			method: "PATCH",
+			body: { contentMarkdown: "Shared edit", expectedVersion: 1 },
+		});
+		expect(store.getList<{ notes: unknown[] }>("/api/v1/notes?view=all")?.notes).toEqual([]);
+		store.dispose();
+	});
 });

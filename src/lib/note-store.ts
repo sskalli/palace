@@ -1,6 +1,6 @@
 import { normalizeTagName } from "@/lib/tags";
-import type { NoteDetail, NoteSummary } from "@/lib/client-types";
-import { api, errorText } from "@/lib/api-client";
+import { isOwnNote, type NoteDetail, type NoteSummary } from "@/lib/client-types";
+import { api, errorText, isEditConflict } from "@/lib/api-client";
 
 export interface NoteDraft {
 	title: string;
@@ -9,7 +9,13 @@ export interface NoteDraft {
 	isPinned: boolean;
 	archived: boolean;
 }
-export type SaveState = "saved" | "saving" | "failed";
+/**
+ * `conflict`: the server rejected a title/body save because the note changed elsewhere (`409 edit_conflict`).
+ * The note stops autosaving until it is reloaded, which discards the local draft.
+ */
+export type SaveState = "saved" | "saving" | "failed" | "conflict";
+export const EDIT_CONFLICT_MESSAGE =
+	"This note was changed elsewhere. Reload to get the latest version — your unsaved text will be lost.";
 export interface NoteEntry {
 	note: NoteDetail;
 	draft: NoteDraft;
@@ -79,6 +85,8 @@ export class NoteStore {
 		return work;
 	}
 	private reconcileLists(note: NoteDetail) {
+		// Notes shared with the user never appear in their own lists.
+		if (!isOwnNote(note)) return;
 		const summary: NoteSummary = {
 			id: note.id,
 			title: note.title.trim() || "Untitled note",
@@ -265,7 +273,12 @@ export class NoteStore {
 	}
 	update(id: string, patch: Partial<NoteDraft>) {
 		const entry = this.entries.get(id);
-		if (!entry) return;
+		if (!entry || entry.note.access?.role === "view") return;
+		if (entry.saveState === "conflict") {
+			// Keep the text the user types, but never save over the newer version.
+			this.publish(id, { ...entry, draft: { ...entry.draft, ...patch } });
+			return;
+		}
 		this.publish(id, { ...entry, draft: { ...entry.draft, ...patch }, saveState: "saving", error: "" });
 		const timer = this.timers.get(id);
 		if (timer) clearTimeout(timer);
@@ -283,6 +296,7 @@ export class NoteStore {
 		this.timers.delete(id);
 		const pending = this.saving.get(id);
 		if (pending) return pending;
+		if (this.entries.get(id)?.saveState === "conflict") return Promise.resolve();
 		const work = this.save(id).finally(() => {
 			this.saving.delete(id);
 		});
@@ -292,7 +306,7 @@ export class NoteStore {
 	private async save(id: string) {
 		while (!this.disposed) {
 			const entry = this.entries.get(id);
-			if (!entry) return;
+			if (!entry || entry.saveState === "conflict") return;
 			if (entry.creating) {
 				this.publish(id, { ...entry, saveState: "saving", error: "" });
 				try {
@@ -330,10 +344,13 @@ export class NoteStore {
 				return;
 			}
 			this.publish(id, { ...entry, saveState: "saving", error: "" });
+			// Title/body saves carry the version they were based on, so edits made elsewhere are never overwritten.
+			const guarded =
+				(patch.title !== undefined || patch.contentMarkdown !== undefined) && entry.note.version !== undefined;
 			try {
 				const saved = await this.request<Partial<NoteDetail>>(`/api/v1/notes/${id}`, {
 					method: "PATCH",
-					body: patch,
+					body: guarded ? { ...patch, expectedVersion: entry.note.version } : patch,
 				});
 				const current = this.entries.get(id);
 				if (!current || this.disposed) return;
@@ -357,15 +374,35 @@ export class NoteStore {
 				this.changed(note, patch);
 			} catch (cause) {
 				const current = this.entries.get(id);
-				if (current)
+				if (current) {
+					const conflict = isEditConflict(cause);
+					if (conflict) {
+						const timer = this.timers.get(id);
+						if (timer) clearTimeout(timer);
+						this.timers.delete(id);
+					}
 					this.publish(id, {
 						...current,
-						saveState: "failed",
-						error: errorText(cause, "Your changes could not be saved."),
+						saveState: conflict ? "conflict" : "failed",
+						error: conflict ? EDIT_CONFLICT_MESSAGE : errorText(cause, "Your changes could not be saved."),
 					});
+				}
 				return;
 			}
 		}
+	}
+	/** Replaces the note, including any unsaved draft, with the latest server version. */
+	async reload(id: string) {
+		const timer = this.timers.get(id);
+		if (timer) clearTimeout(timer);
+		this.timers.delete(id);
+		await this.saving.get(id);
+		const note = await this.request<NoteDetail>(`/api/v1/notes/${id}`);
+		// The user asked to discard their draft, so text typed while this was loading is dropped too.
+		if (this.disposed || !this.entries.has(id)) return;
+		this.seed(note);
+		this.changed(note, { title: note.title, contentMarkdown: note.contentMarkdown });
+		void this.refreshReferences(id);
 	}
 	patch(id: string, patch: Partial<NoteDetail>) {
 		const entry = this.entries.get(id);
